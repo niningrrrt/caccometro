@@ -9,7 +9,7 @@ val signing = Properties().apply {
 
 // -Psito=URL: app di prova separata (".prova") che apre un altro sito e consente http verso il PC.
 val sitoProva = (findProperty("sito") as String?)?.takeIf { it.isNotBlank() }
-val sito = sitoProva ?: "https://niningrrrt.github.io/tronometro/"
+val sito = sitoProva ?: "https://niningrrrt.github.io/caccometro/"
 
 android {
     namespace = "com.dfhproductions.tronometro"
@@ -20,8 +20,8 @@ android {
         applicationId = "com.dfhproductions.tronometro"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
         androidResources.localeFilters += "it"
         buildConfigField("String", "SITE", "\"" + sito.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
         buildConfigField("boolean", "PROVA", (sitoProva != null).toString())

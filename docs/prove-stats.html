@@ -2,7 +2,6 @@
 <link rel="stylesheet" href="css/base.css"><body><main class="page"><h1 id="esito">In corso…</h1><ul id="lista"></ul></main>
 <script type="module">
 import * as S from './js/stats.js';
-import { badges, badgeIcon } from './js/badges.js';
 let ok = 0, ko = 0; const lista = document.getElementById('lista');
 const eq = (nome, avuto, atteso) => { const a = JSON.stringify(avuto), b = JSON.stringify(atteso), good = a === b; good ? ok++ : ko++; const li = document.createElement('li'); li.textContent = (good ? 'ok  ' : 'FALLITO  ') + nome + (good ? '' : `: avuto ${a}, atteso ${b}`); if (!good) li.style.color = 'var(--danger)'; lista.append(li); };
 const D = (y, m, d, h = 12) => new Date(y, m - 1, d, h), iso = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -64,17 +63,5 @@ eq('classifica senza membri', S.ranking({}, 'anno', NOW), []);
 eq('sempre senza dati: un mese a zero', S.series({}, 'z', 'sempre', 0, NOW).map(x => x.count), [0]);
 eq('sempre: mesi dal primo giorno', S.series(Y, 'b', 'sempre', 0, D(2027, 2, 3)).map(x => x.count), [6, 0, 0]);
 // Distintivi
-const got = (years, m = {}) => badges({ years, members: { a: { uid: 'a', ...m } } }, 'a', NOW).filter(b => b.got).map(b => b.id);
-eq('nessun distintivo senza dati', got({}), []);
-eq('persona inesistente', badges({}, 'zz', NOW).every(b => !b.got && b.progress === 0), true);
-eq('progresso sempre tra 0 e 1', badges({ years: Y, members: {} }, 'a', NOW).every(b => b.progress >= 0 && b.progress <= 1 && b.got === (b.progress === 1)), true);
-eq('distintivi di a', got(Y), ['prima', 'dieci', 'tripletta', 'capodanno']);
-eq('sette giorni di fila', got(doc('a', 2026, Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => ['060' + n, 1])))), ['prima', 'serie7']);
-eq('sei non bastano', got(doc('a', 2026, Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => ['060' + n, 1])))), ['prima']);
-eq('99 e 100', [99, 100].map(n => got(doc('a', 2026, { '0601': n })).includes('cento')), [false, true]);
-eq('obiettivo: serve averlo scelto', [0, 6, 7].map(goal => got(Y, { goal }).includes('obiettivo')), [false, true, false]);
-eq('gufo e mattiniero ai bordi', got(doc('a', 2026, { '0601': 1 }, { hours: { 23: 5, 4: 5, 5: 5, 7: 4, 8: 9 } })), ['prima', 'gufo']);
-const all = badges({}, 'a', NOW);
-eq('id unici e disegni validi', [new Set(all.map(b => b.id)).size === all.length, all.every(b => badgeIcon(b.id).querySelector('g').childElementCount > 0 && !badgeIcon(b.id).querySelector('parsererror'))], [true, true]);
 document.getElementById('esito').textContent = document.title = `${ok} ok / ${ko} falliti`;
 </script></body></html>

@@ -5,7 +5,7 @@ Piano **Spark**: gratis, **senza carta**. Se ti chiede una carta, sei nel posto 
 
 ## 1. Crea il progetto
 1. Apri https://console.firebase.google.com ed entra con il tuo account Google.
-2. Premi **Crea un progetto**. Nome: `tronometro`. Avanti.
+2. Premi **Crea un progetto**. Nome: `caccometro`. Avanti.
 3. Se propone **Google Analytics**, spegnilo. Crea e aspetta.
 
 ## 2. Accendi gli accessi
@@ -28,7 +28,7 @@ Piano **Spark**: gratis, **senza carta**. Se ti chiede una carta, sei nel posto 
 ## 5. Collega l'app
 1. Premi l'ingranaggio in alto a sinistra, poi **Impostazioni progetto**.
 2. In fondo, **Le tue app**: premi l'icona web `</>`.
-3. Nome: `tronometro`. **Non** spuntare Firebase Hosting. Registra.
+3. Nome: `caccometro`. **Non** spuntare Firebase Hosting. Registra.
 4. Compare un pezzo che inizia con `const firebaseConfig = {`. Copialo.
 5. Apri `docs/js/config.js` e cambia `export const firebase = null;` così:
 

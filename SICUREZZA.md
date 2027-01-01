@@ -1,4 +1,4 @@
-# Sicurezza: cosa protegge Tronometro e cosa no
+# Sicurezza: cosa protegge Caccometro e cosa no
 
 ## In breve
 - Nomi, bio, foto, commenti e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.

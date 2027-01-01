@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tronometro</string>
-    <string name="errore_titolo">Non riesco ad aprire il Trono</string>
+    <string name="app_name">Caccometro</string>
+    <string name="errore_titolo">Non riesco ad aprire Caccometro</string>
     <string name="errore_testo">Controlla la connessione e riprova tra poco.</string>
     <string name="riprova">Riprova</string>
     <string name="invita">Condividi con</string>

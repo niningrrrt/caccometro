@@ -1,4 +1,6 @@
-# Tronometro: contratto tecnico
+# Caccometro: contratto tecnico
+
+> Dalla 3.0 l'app usa solo account, gruppo, +1 e conteggi (una pagina: `home.js`, `ingresso.js`, `gruppo.js`). Foto, bio, commenti, voti e reazioni restano possibili nello store ma non hanno piu' schermate. I nomi interni `trono*` e i sali della cifratura NON vanno cambiati.
 Contatore di cacche per un gruppo di amici. Settimana, mese, anno, sempre. Testi in italiano, simpatici ma asciutti, mai volgari.
 Pubblico: ragazzi, telefono in verticale (360-430 px), usabile anche su schermo largo (colonna max 560 px).
 

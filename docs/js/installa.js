@@ -16,13 +16,13 @@ export async function copyText(text, done = 'Copiato') {
 }
 /** Passi per iPhone. code = codice invito da ritrovare dopo (l'app installata non vede i dati del browser). */
 export function iosSteps(code) {
-  const step = (ic, title, text) => h('li', null, h('span.in-ic', null, icon(ic, 26)), h('span', null, h('b', null, title), h('span.muted.small', null, text)));
+  const step = (ic, title, text) => h('li', null, h('span.in-ic', null, icon(ic, 26)), h('span.grow', null, h('b', null, title), h('span.muted.small', null, text)));
   return [
     boxed && h('p.in-note', null, 'Sei dentro un’altra app: apri prima questa pagina in Safari.'),
     h('ol.in-steps', null,
       step('share', 'Tocca Condividi', 'È il quadrato con la freccia. Se non lo vedi, sta dentro il tasto con i tre puntini.'),
       step('addhome', 'Aggiungi alla schermata Home', 'Scorri l’elenco finché lo trovi.'),
-      step('check', 'Conferma con Aggiungi', 'Se c’è «Apri come app web», lascialo acceso. Poi apri Tronometro dalla nuova icona.')),
+      step('check', 'Conferma con Aggiungi', 'Se c’è «Apri come app web», lascialo acceso. Poi apri Caccometro dalla nuova icona.')),
     code && h('.in-code', null, h('span', null, h('span.muted.small', null, 'Nell’app ti servirà il codice'), h('b.num', null, pretty(code))), h('button.btn.soft', { type: 'button', onclick: () => copyText(code, 'Codice copiato') }, icon('copy', 20), 'Copia')),
   ];
 }

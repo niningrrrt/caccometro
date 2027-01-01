@@ -82,7 +82,7 @@ class Ponte(private val a: MainActivity) {
     private fun nomePulito(nome: String?, est: String): String {
         val pulito = nome.orEmpty().substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
             .replace(Regex("[^\\p{L}\\p{N} _-]"), "_").trim(' ', '_').take(60)
-        return pulito.ifEmpty { "tronometro" } + "." + est
+        return pulito.ifEmpty { "caccometro" } + "." + est
     }
 
     private companion object {
