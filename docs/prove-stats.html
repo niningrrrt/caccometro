@@ -1,0 +1,80 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Prove statistiche</title>
+<link rel="stylesheet" href="css/base.css"><body><main class="page"><h1 id="esito">In corso…</h1><ul id="lista"></ul></main>
+<script type="module">
+import * as S from './js/stats.js';
+import { badges, badgeIcon } from './js/badges.js';
+let ok = 0, ko = 0; const lista = document.getElementById('lista');
+const eq = (nome, avuto, atteso) => { const a = JSON.stringify(avuto), b = JSON.stringify(atteso), good = a === b; good ? ok++ : ko++; const li = document.createElement('li'); li.textContent = (good ? 'ok  ' : 'FALLITO  ') + nome + (good ? '' : `: avuto ${a}, atteso ${b}`); if (!good) li.style.color = 'var(--danger)'; lista.append(li); };
+const D = (y, m, d, h = 12) => new Date(y, m - 1, d, h), iso = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const doc = (uid, year, days, x = {}) => ({ [`${uid}_${year}`]: { uid, year, total: Object.values(days).reduce((a, b) => a + b, 0), days, types: {}, hours: {}, places: {}, secs: 0, timed: 0, ratingSum: 0, rated: 0, ...x } });
+const NOW = D(2027, 1, 1);
+const Y = { ...doc('a', 2026, { '1227': 5, '1228': 1, '1230': 2, '1231': 1, '0101': 1 }), ...doc('a', 2027, { '0101': 2 }), ...doc('b', 2026, { '1229': 6 }) };
+// Cavallo d'anno
+eq('la settimana parte il 28/12', iso(S.range('settimana', 0, NOW).from), '2026-12-28');
+eq('la settimana finisce il 3/1 (4 escluso)', iso(S.range('settimana', 0, NOW).to), '2027-1-4');
+eq('settimana a cavallo', S.countFor(Y, 'a', 'settimana', NOW), 6);
+eq('domenica 27 resta fuori', S.countFor(Y, 'a', 'settimana', D(2026, 12, 27)), 5);
+eq('giorno', S.countFor(Y, 'a', 'giorno', NOW), 2);
+eq('mese', S.countFor(Y, 'a', 'mese', NOW), 2);
+eq('anno', S.countFor(Y, 'a', 'anno', NOW), 2);
+eq('sempre', S.countFor(Y, 'a', 'sempre', NOW), 12);
+eq('domenica sera e lunedi mattina', [iso(S.range('settimana', 0, D(2027, 1, 3, 23)).from), iso(S.range('settimana', 0, D(2027, 1, 4, 0)).from)], ['2026-12-28', '2027-1-4']);
+eq('barre settimana', S.series(Y, 'a', 'settimana', 0, NOW).map(x => x.count), [1, 0, 2, 1, 2, 0, 0]);
+// Periodi passati
+eq('settimana scorsa', S.series(Y, 'a', 'settimana', -1, NOW).map(x => x.count), [0, 0, 0, 0, 0, 0, 5]);
+eq('mese scorso', [iso(S.range('mese', -1, NOW).from), S.series(Y, 'a', 'mese', -1, NOW).length, S.countFor(Y, 'a', 'mese', S.range('mese', -1, NOW).from)], ['2026-12-1', 31, 9]);
+eq('mese scorso dal 31 marzo', iso(S.range('mese', -1, D(2027, 3, 31)).from), '2027-2-1');
+eq('anno scorso', [S.range('anno', -1, NOW).label, S.countFor(Y, 'a', 'anno', S.range('anno', -1, NOW).from)], ['2026', 10]);
+eq('barre anno', S.series(Y, 'a', 'anno', -1, NOW).map(x => x.count), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9]);
+// Bisestile e ora legale
+const B = doc('a', 2028, { '0228': 1, '0229': 3, '0301': 1 });
+eq('febbraio 2028 ha 29 giorni', S.series(B, 'a', 'mese', 0, D(2028, 2, 10)).length, 29);
+eq('febbraio 2027 ne ha 28', S.series(B, 'a', 'mese', 0, D(2027, 2, 10)).length, 28);
+eq('29 febbraio contato', [S.dayCount(B, 'a', D(2028, 2, 29)), S.countFor(B, 'a', 'mese', D(2028, 2, 1))], [3, 4]);
+eq('serie attraverso il 29 febbraio', [S.streak(B, 'a', D(2028, 3, 1)), S.bestStreak(B, 'a')], [3, 3]);
+const L = { ...doc('a', 2026, { '0327': 1, '0328': 1, '0329': 1, '0330': 1, '1024': 1, '1025': 1, '1026': 1 }) };
+eq('serie sul cambio ora di marzo', [S.streak(L, 'a', D(2026, 3, 30, 0)), S.streak(L, 'a', D(2026, 3, 30, 23))], [4, 4]);
+eq('serie sul cambio ora di ottobre', S.streak(L, 'a', D(2026, 10, 26, 0)), 3);
+eq('settimana del cambio ora: 7 giorni distinti', new Set(S.series(L, 'a', 'settimana', 0, D(2026, 3, 29)).map(x => iso(x.date))).size, 7);
+eq('settimana di ottobre: 7 barre', S.series(L, 'a', 'settimana', 0, D(2026, 10, 25)).length, 7);
+eq('mese di ottobre: 31 barre', S.series(L, 'a', 'mese', 0, D(2026, 10, 2)).length, 31);
+// Serie
+eq('serie a cavallo d\'anno', S.streak(Y, 'a', NOW), 3);
+eq('oggi a zero: vale fino a ieri', S.streak(Y, 'a', D(2027, 1, 2)), 3);
+eq('due giorni vuoti: serie finita', S.streak(Y, 'a', D(2027, 1, 3)), 0);
+eq('serie migliore', [S.bestStreak(Y, 'a'), S.bestStreak(Y, 'b')], [3, 1]);
+eq('giorno azzerato dopo una cancellazione', [S.streak(doc('a', 2027, { '0101': 0 }), 'a', NOW), S.bestStreak(doc('a', 2027, { '0101': 0 }), 'a')], [0, 0]);
+eq('settimana migliore', S.bestWeek(Y, 'a'), 6);
+// Pari merito
+const st = { years: Y, members: { a: { uid: 'a', name: 'Ugo' }, b: { uid: 'b', name: 'Ada' }, c: { uid: 'c', name: 'Zoe' }, d: { uid: 'd', name: 'Leo' } } };
+eq('pari merito, membri a zero inclusi', S.ranking(st, 'settimana', NOW), [{ uid: 'b', count: 6, rank: 1 }, { uid: 'a', count: 6, rank: 1 }, { uid: 'd', count: 0, rank: 3 }, { uid: 'c', count: 0, rank: 3 }]);
+eq('classifica di un periodo passato', S.ranking(st, 'settimana', S.range('settimana', -1, NOW).from)[0], { uid: 'a', count: 5, rank: 1 });
+// Riassunto
+const R = S.summary({ ...doc('a', 2026, { '1230': 2, '1231': 1 }, { types: { 4: 2, 0: 1 }, hours: { 8: 3 }, places: { casa: 2, scuola: 0 }, secs: 300, timed: 2, ratingSum: 9, rated: 2 }), ...doc('a', 2027, { '0101': 1 }, { types: { 4: 1 }, hours: { 8: 1 }, places: { casa: 1 } }) }, 'a', NOW);
+eq('totale e media dal primo giorno registrato', [R.total, R.avgPerDay], [4, 4 / 3]);
+eq('tipi, ore, luoghi', [R.types, R.hours[8], R.places], [[1, 0, 0, 0, 3, 0, 0, 0], 4, { casa: 3 }]);
+eq('medie', [R.avgSecs, R.avgRating], [150, 4.5]);
+eq('giorno piu\' intenso', [iso(R.bestDay.date), R.bestDay.count], ['2026-12-30', 2]);
+eq('giorni della settimana', R.weekdays, [0, 0, 2, 1, 1, 0, 0]);
+eq('uid con trattino basso', S.countFor(doc('x_y', 2027, { '0101': 2 }), 'x_y', 'sempre', NOW), 2);
+// Vuoto
+const V = S.summary({}, 'z', NOW);
+eq('dati vuoti', [V.total, V.avgPerDay, V.avgSecs, V.avgRating, V.bestDay, S.streak({}, 'z', NOW), S.bestStreak(undefined, 'z'), S.firstDay({})], [0, 0, 0, 0, null, 0, 0, null]);
+eq('classifica senza membri', S.ranking({}, 'anno', NOW), []);
+eq('sempre senza dati: un mese a zero', S.series({}, 'z', 'sempre', 0, NOW).map(x => x.count), [0]);
+eq('sempre: mesi dal primo giorno', S.series(Y, 'b', 'sempre', 0, D(2027, 2, 3)).map(x => x.count), [6, 0, 0]);
+// Distintivi
+const got = (years, m = {}) => badges({ years, members: { a: { uid: 'a', ...m } } }, 'a', NOW).filter(b => b.got).map(b => b.id);
+eq('nessun distintivo senza dati', got({}), []);
+eq('persona inesistente', badges({}, 'zz', NOW).every(b => !b.got && b.progress === 0), true);
+eq('progresso sempre tra 0 e 1', badges({ years: Y, members: {} }, 'a', NOW).every(b => b.progress >= 0 && b.progress <= 1 && b.got === (b.progress === 1)), true);
+eq('distintivi di a', got(Y), ['prima', 'dieci', 'tripletta', 'capodanno']);
+eq('sette giorni di fila', got(doc('a', 2026, Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => ['060' + n, 1])))), ['prima', 'serie7']);
+eq('sei non bastano', got(doc('a', 2026, Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => ['060' + n, 1])))), ['prima']);
+eq('99 e 100', [99, 100].map(n => got(doc('a', 2026, { '0601': n })).includes('cento')), [false, true]);
+eq('obiettivo: serve averlo scelto', [0, 6, 7].map(goal => got(Y, { goal }).includes('obiettivo')), [false, true, false]);
+eq('gufo e mattiniero ai bordi', got(doc('a', 2026, { '0601': 1 }, { hours: { 23: 5, 4: 5, 5: 5, 7: 4, 8: 9 } })), ['prima', 'gufo']);
+const all = badges({}, 'a', NOW);
+eq('id unici e disegni validi', [new Set(all.map(b => b.id)).size === all.length, all.every(b => badgeIcon(b.id).querySelector('g').childElementCount > 0 && !badgeIcon(b.id).querySelector('parsererror'))], [true, true]);
+document.getElementById('esito').textContent = document.title = `${ok} ok / ${ko} falliti`;
+</script></body></html>

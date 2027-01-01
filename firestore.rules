@@ -1,0 +1,103 @@
+rules_version = '2';
+// Tronometro: tutto cio' che non e' scritto qui sotto e' vietato.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function me() { return request.auth.uid; }
+    function signed() { return request.auth != null; }
+    function groupPath(gid) { return /databases/$(database)/documents/groups/$(gid); }
+    function memberPath(gid, uid) { return /databases/$(database)/documents/groups/$(gid)/members/$(uid); }
+    function isMember(gid) { return signed() && exists(memberPath(gid, me())); }
+    // Vale anche quando il membro nasce nella stessa operazione (creare o cambiare gruppo).
+    function memberAfter(gid) { return signed() && existsAfter(memberPath(gid, me())); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    function textOk(t, n) { return t is string && t.size() <= n; }
+    function intOk(n, lo, hi) { return n is int && n >= lo && n <= hi; }
+    function profileOk(d) {
+      return textOk(d.name, 24) && d.name.size() > 0
+        && d.photo is string && d.photo.size() < 60000 && (d.photo == '' || d.photo.matches('^data:image/.*'))
+        && intOk(d.color, 0, 360) && textOk(d.bio, 160) && intOk(d.goal, 0, 100);
+    }
+
+    // --- Dati privati di ognuno
+    match /users/{uid} {
+      allow get, delete: if signed() && me() == uid;
+      allow create, update: if signed() && me() == uid && userOk(request.resource.data);
+      function userOk(d) {
+        return d.keys().hasOnly(['login', 'name', 'photo', 'color', 'bio', 'goal', 'gid', 'saved', 'past'])
+          && textOk(d.login, 24) && profileOk(d)
+          && (d.gid == null || textOk(d.gid, 8))
+          && d.saved is map && d.saved.size() <= 50 && d.past is list && d.past.size() <= 200;
+      }
+    }
+
+    match /groups/{gid} {
+      function groupOk(d) {
+        return d.keys().hasOnly(['name', 'owner', 'createdAt', 'banned'])
+          && textOk(d.name, 24) && d.name.size() > 0 && d.owner is string && d.createdAt is int
+          && d.banned is list && d.banned.size() <= 500;
+      }
+      // Chi ha il codice vede il gruppo; l'elenco dei gruppi non si puo' chiedere (niente "list").
+      allow get: if signed();
+      allow create: if signed() && gid.matches('^[A-HJKMNP-Z2-9]{8}$') && groupOk(request.resource.data)
+        && request.resource.data.owner == me() && request.resource.data.banned.size() == 0 && memberAfter(gid);
+      allow update: if signed() && groupOk(request.resource.data) && (
+        // il capo: nome, esclusi, passaggio a un altro membro
+        (resource.data.owner == me() && changed().hasOnly(['name', 'owner', 'banned'])
+          && (request.resource.data.owner == me() || exists(memberPath(gid, request.resource.data.owner))))
+        // gruppo rimasto senza capo: un membro puo' prendere il posto
+        || (changed().hasOnly(['owner']) && request.resource.data.owner == me()
+          && isMember(gid) && !exists(memberPath(gid, resource.data.owner))));
+      allow delete: if signed() && resource.data.owner == me();
+
+      match /members/{uid} {
+        function memberOk(d) { return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'joinedAt']) && profileOk(d) && d.joinedAt is int; }
+        allow get: if signed() && (me() == uid || isMember(gid));
+        allow list: if isMember(gid);
+        allow create: if signed() && me() == uid && memberOk(request.resource.data)
+          && existsAfter(groupPath(gid)) && !(me() in getAfter(groupPath(gid)).data.banned);
+        allow update: if signed() && me() == uid && memberOk(request.resource.data);
+        allow delete: if signed() && (me() == uid || get(groupPath(gid)).data.owner == me());
+      }
+
+      match /years/{yid} {
+        function yearOk(d) {
+          return d.keys().hasOnly(['uid', 'year', 'total', 'days', 'types', 'hours', 'places', 'secs', 'timed', 'ratingSum', 'rated'])
+            && d.uid == me() && intOk(d.year, 2000, 2300) && yid == me() + '_' + string(d.year)
+            && d.total is int && d.total <= 100000
+            && d.get('secs', 0) is int && d.get('timed', 0) is int && d.get('ratingSum', 0) is int && d.get('rated', 0) is int
+            && mapOk(d.get('days', {}), 366) && mapOk(d.get('types', {}), 8) && mapOk(d.get('hours', {}), 24) && mapOk(d.get('places', {}), 7);
+        }
+        function mapOk(m, n) { return m is map && m.size() <= n; }
+        // "uid == me()" serve a chi e' stato tolto: recupera e porta via solo i propri contatori.
+        allow read: if signed() && (isMember(gid) || resource.data.uid == me());
+        allow create, update: if signed() && yearOk(request.resource.data) && memberAfter(gid);
+        allow delete: if signed() && resource.data.uid == me();
+      }
+
+      match /logs/{id} {
+        function logOk(d) {
+          return d.keys().hasOnly(['uid', 'at', 'tz', 'k', 'type', 'rating', 'comment', 'place', 'secs', 'reactions'])
+            && d.uid == me() && d.at is int && d.at >= 1000000000000 && d.at <= request.time.toMillis() + 86400000
+            && d.k == me() + '_' + string(d.at) && intOk(d.tz, -900, 900)
+            && intOk(d.type, 0, 7) && intOk(d.rating, 0, 5) && textOk(d.comment, 280) && intOk(d.secs, 0, 86400)
+            && d.place in ['', 'casa', 'scuola', 'lavoro', 'amici', 'fuori', 'viaggio', 'natura'] && d.reactions is map;
+        }
+        // Solo la mia voce dentro reactions; toglierla va sempre bene, metterla solo se corta.
+        function myReaction() {
+          let r = request.resource.data.reactions;
+          return changed().hasOnly(['reactions']) && r.diff(resource.data.reactions).affectedKeys().hasOnly([me()])
+            && (!(me() in r) || textOk(r[me()], 16));
+        }
+        allow read: if signed() && (isMember(gid) || resource.data.uid == me());
+        allow create: if signed() && logOk(request.resource.data) && request.resource.data.reactions.size() == 0 && isMember(gid);
+        // Una modifica che non cambia nulla e' vietata: un invio ripetuto non conta due volte negli anni.
+        allow update: if isMember(gid) && changed().size() > 0 && (myReaction()
+          || (resource.data.uid == me() && logOk(request.resource.data) && request.resource.data.reactions == resource.data.reactions));
+        // Ognuno puo' sempre cancellare i propri, anche dopo essere uscito (serve a "Elimina account").
+        allow delete: if signed() && resource.data.uid == me();
+      }
+    }
+  }
+}

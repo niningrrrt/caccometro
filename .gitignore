@@ -1,0 +1,7 @@
+android/*.keystore
+android/keystore.properties
+android/.gradle/
+android/**/build/
+android/local.properties
+.claude/
+prove/

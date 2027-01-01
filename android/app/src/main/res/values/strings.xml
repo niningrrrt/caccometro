@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tronometro</string>
+    <string name="errore_titolo">Non riesco ad aprire il Trono</string>
+    <string name="errore_testo">Controlla la connessione e riprova tra poco.</string>
+    <string name="riprova">Riprova</string>
+    <string name="invita">Condividi con</string>
+    <string name="salvato">Salvato in Download: %s</string>
+    <string name="salvato_qui">Salvato: %s</string>
+    <string name="non_salvato">Non riesco a salvare il file</string>
+    <string name="niente_app">Non c\'è un\'app per farlo</string>
+</resources>

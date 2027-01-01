@@ -1,0 +1,15 @@
+/* Guscio: avvio, barra in basso, avvisi di stato */
+.ap-boot{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center;font:700 24px/1.2 var(--display);color:var(--muted)}
+.ap-status{position:sticky;top:0;z-index:5;background:var(--bg);color:var(--muted);text-align:center;font-size:13px;font-weight:550;padding:calc(6px + var(--safe-t)) 16px 5px}
+.ap-status.ap-off{background:var(--ink);color:var(--bg)}
+.ap-status:not([hidden])~.ap-views{--safe-t:0px}
+.ap-nav{position:fixed;inset:auto 0 0;z-index:10;background:var(--surface);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+.ap-nav ul{max-width:560px;margin:0 auto;display:flex;height:var(--nav-h)}
+.ap-nav li{flex:1;min-width:0}
+.ap-nav a{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:600}
+.ap-nav a span{display:grid;place-items:center;width:56px;height:30px;border-radius:15px;transition:background .15s}
+.ap-nav a[aria-current=page]{color:var(--ink)}
+.ap-nav a[aria-current=page] span{background:var(--accent-soft)}
+.ap-nav a:focus-visible{outline-offset:-4px;border-radius:14px}
+.ap-fail{min-height:60dvh;justify-content:center}
+.ap-fail .btn{margin-top:8px}
