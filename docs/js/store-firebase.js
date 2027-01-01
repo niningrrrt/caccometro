@@ -5,10 +5,10 @@
 // chiave di gruppo = ricavata dal segreto del codice invito, cifra nomi, bio, foto e commenti.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, deleteUser } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit as max, onSnapshot, getDoc, getDocs, getDocFromServer, getDocsFromServer, setDoc, updateDoc, writeBatch, runTransaction, waitForPendingWrites, increment, deleteField, arrayUnion, serverTimestamp, terminate, clearIndexedDbPersistence } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit as max, onSnapshot, getDoc, getDocs, getDocFromServer, getDocsFromServer, getDocFromCache, getDocsFromCache, setDoc, updateDoc, writeBatch, runTransaction, waitForPendingWrites, increment, deleteField, arrayUnion, serverTimestamp, terminate, clearIndexedDbPersistence } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js';
 import { firebase } from './config.js';
-import { emptyState, LOG_PAGE, report, errorCode, cleanName, nameKey, checkPassword, newCode, cleanCode, cleanEmoji, colorFrom, cleanProfile, cleanLog, patchLog, delta, okId, okGid, okYear, normYear, normMember, normGroup, normLog, heir } from './logic.js';
-import { mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, vault } from './crypto.js';
+import { emptyState, LOG_PAGE, POST_PAGE, postsFrom, packMore, openMore, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, errorCode, cleanName, nameKey, checkPassword, newCode, cleanCode, cleanEmoji, colorFrom, cleanProfile, cleanLog, patchLog, delta, okId, okGid, okYear, normYear, normMember, normGroup, normLog, heir } from './logic.js';
+import { mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, sealShot, openShot, vault } from './crypto.js';
 
 let app, auth, db, emit = () => {}, state = emptyState();
 let me = null;        // il mio documento users/{uid} gia' decifrato (con gid e secret); null = non ancora letto
@@ -19,6 +19,7 @@ let stopMe = () => {}, busy = false, flying = 0, denied = 0, session = 0, typed 
 const known = new Map();  // log gia' visti nello storico, per calcolare i contatori senza rileggerli
 const drafts = new Map(); // id -> {log, n}: mie scritture non ancora tornate dall'ascolto (log null = cancellato)
 const rings = new Map();  // gid -> {key, proof}
+const shots = new Map();  // foto dei post gia' aperte (le ultime 30)
 
 // --- Riferimenti
 const uid = () => auth?.currentUser?.uid;
@@ -28,6 +29,7 @@ const rMember = (gid, u = uid()) => doc(db, 'groups', gid, 'members', u);
 const rDoor = gid => doc(db, 'groups', gid, 'door', 'key'); // prova d'ingresso: nessuno la legge, la confrontano le regole
 const rYear = (gid, y, u = uid()) => doc(db, 'groups', gid, 'years', `${u}_${y}`);
 const cLogs = gid => collection(db, 'groups', gid, 'logs');
+const rShot = (gid, id) => doc(db, 'groups', gid, 'photos', id);
 const openDb = () => initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
 // --- Errori in italiano
@@ -103,7 +105,7 @@ async function clear(c, sealed, where, other = '', how = openText) {
 }
 
 // --- Stato
-const full = () => g && (g.late || (g.group && g.members && g.years && g.logs));
+const full = () => g && (g.late || (g.group && g.members && g.years && g.logs && g.posts));
 function publish() {
   const u = uid();
   if (u && !me) return;                       // profilo in arrivo
@@ -117,7 +119,8 @@ function publish() {
       s.gid = me.gid; s.group = { ...normGroup(me.gid, {}), ...g.group, invite: me.secret ? me.gid + me.secret : '' };
       s.members = { ...g.members, [u]: normMember(u, { ...g.members?.[u], ...profileOf(me) }) };
       for (const id in g.years) { const y = g.years[id]; if (s.members[y.uid] && y.total > 0) s.years[id] = y; }
-      s.logs = (g.logs || []).filter(l => s.members[l.uid]);
+      s.logs = (g.logs || []).filter(l => s.members[l.uid]); s.posts = (g.posts || []).filter(l => s.members[l.uid]);
+      if (!s.members[s.group.admin]) s.group = { ...s.group, admin: '' };
       s.pending = Math.max(flying, g.waiting || 0);
       claim();
     }
@@ -126,6 +129,8 @@ function publish() {
 }
 /** Se il capo non c'e' piu' (account cancellato), il piu' anziano prende il posto. */
 function claim() {
+  // Admin uscito dal gruppo: il capo libera il posto, se no nessuno potrebbe verificare le foto.
+  if (!g.freed && g.sure && g.group?.owner === uid() && g.group.admin && g.members && !g.members[g.group.admin]) { g.freed = true; updateDoc(rGroup(g.gid), { admin: '' }).catch(e => console.warn('Admin', errorCode(e))); }
   if (g.claimed || !g.sure || !g.group || !g.members || g.members[g.group.owner] || heir(Object.values(g.members))?.uid !== uid()) return;
   g.claimed = true; updateDoc(rGroup(g.gid), { owner: uid() }).catch(e => console.warn('Passaggio di proprietà non riuscito', errorCode(e)));
 }
@@ -164,8 +169,12 @@ function attach(gid) {
       for (const [id, d] of settled) if (drafts.get(id) === d && !d.n) drafts.delete(id);
     };
   });
+  on(query(cLogs(gid), where('p', '>=', postsFrom()), orderBy('p', 'desc'), max(POST_PAGE)), {}, async s => { const posts = (await Promise.all(s.docs.map(d => readLog(c, d)))).filter(Boolean); return () => { c.posts = posts; }; });
 }
-async function readLog(c, s) { const d = s.data(); return normLog(s.id, { ...d, comment: await clear(c, d.comment, ['log.comment', c.gid, s.id, d.uid]) }); }
+async function readLog(c, s) {
+  const d = s.data(), at = f => [`log.${f}`, c.gid, s.id, d.uid];
+  return normLog(s.id, { ...d, comment: await clear(c, d.comment, at('comment')), ...(d.more ? openMore(await clear(c, d.more, at('more'))) : {}) });
+}
 /** Allinea l'ascolto al gruppo scritto nel profilo. */
 function sync() {
   if (busy) return;
@@ -246,6 +255,7 @@ async function moveNow(to, { wipe } = {}) {
       for (const y in years) tx.set(rYear(gid, y), years[y]);
     }
     if (from) {
+      if (old.exists() && old.data().owner !== u && old.data().admin === u) tx.update(rGroup(from), { admin: '' }); // l'admin che esce lascia il posto
       if (old.exists() && old.data().owner === u) { if (next) tx.update(rGroup(from), { owner: next.uid }); else if (wipe) tx.update(rGroup(from), { name: '', banned: [], locked: true }); } // resta un guscio vuoto e chiuso: cosi' nessuno puo' ricreare il gruppo e leggerne i resti
       for (const s of found) tx.delete(s.ref);
       tx.delete(rMember(from));
@@ -277,7 +287,7 @@ function countInto(batch, gid, inc) {
 }
 async function ownLog(c, id) {
   const d = drafts.get(id);
-  let l = d ? d.log : c.logs?.find(x => x.id === id) || known.get(id);
+  let l = d ? d.log : c.logs?.find(x => x.id === id) || c.posts?.find(x => x.id === id) || known.get(id);
   if (!l && !d) { const s = await ask(getDoc(doc(cLogs(c.gid), id))); if (s.exists()) l = await readLog(c, s); }
   if (!l) fail('Questa cacca non esiste più');
   if (l.uid !== uid()) fail('Puoi cambiare solo le tue');
@@ -288,11 +298,17 @@ let tail = Promise.resolve();
 const inLine = fn => { const p = tail.then(fn); tail = p.catch(() => {}); return p; };
 /** Gruppo in cui scrivere, fissato al momento del tocco. */
 function writing() { free(); needGroup(); return g ?? fail('Un attimo, il gruppo si sta caricando'); }
-async function sealed(c, comment, id) {
-  if (!comment) return '';
+async function sealed(c, text, id, field = 'comment') {
+  if (!text) return '';
   await c.ready; if (!c.keys) fail('Manca la chiave del gruppo: esci dal gruppo e rientra con il codice completo');
-  return sealText(c.keys.key, comment, ['log.comment', c.gid, id, uid()]);
+  return sealText(c.keys.key, text, [`log.${field}`, c.gid, id, uid()]);
 }
+const BARE = ['at', 'tz', 'type', 'rating', 'place', 'secs']; // campi del log che viaggiano in chiaro, uguali dalla 1.0
+const bare = l => Object.fromEntries(BARE.map(k => [k, l[k]]));
+/** Un log di chiunque, tra quelli gia' letti. */
+const anyLog = (c, id) => c.posts?.find(x => x.id === id) || c.logs?.find(x => x.id === id) || known.get(id) || fail('Questa cacca non esiste più');
+function touch(c, id, part) { const old = known.get(id); if (old) known.set(id, { ...old, ...part }); } // i post vecchi non sono in ascolto: si aggiorna la copia
+function keepShot(id, url) { shots.delete(id); shots.set(id, url); if (shots.size > 30) shots.delete(shots.keys().next().value); return url; }
 function commit(batch, id, log) {
   const d = drafts.get(id) ?? { n: 0 }; d.log = log; d.n++; drafts.set(id, d);
   if (log) { if (known.has(id)) known.set(id, log); } else known.delete(id);
@@ -318,7 +334,7 @@ async function enter(name, password, how, ms) {
 }
 /** Via le chiavi dal telefono e, se tutto e' gia' stato inviato, anche la copia locale del database. */
 async function forget(mail, cache) {
-  custody = null; rings.clear(); drafts.clear(); known.clear();
+  custody = null; rings.clear(); drafts.clear(); known.clear(); shots.clear();
   await vault.drop('c|' + mail); await vault.drop('g|' + mail);
   if (!cache) return;
   const old = db;
@@ -338,7 +354,7 @@ export const store = {
     addEventListener('online', publish); addEventListener('offline', publish);
     onAuthStateChanged(auth, async user => {
       const my = ++session, here = () => my === session;
-      stopMe(); detach(); me = custody = null; known.clear(); drafts.clear(); rings.clear(); denied = flying = 0; warnedText = false;
+      stopMe(); detach(); me = custody = null; known.clear(); drafts.clear(); rings.clear(); shots.clear(); denied = flying = 0; warnedText = false;
       if (!user) return publish();
       let sure = fresh?.mail === user.email; // vale fino alla prima lettura riuscita
       const key = sure ? fresh.custody : await vault.get('c|' + user.email);
@@ -400,7 +416,8 @@ export const store = {
       me = await openMe((await getDocFromServer(rUser())).data());
       for (const gid of new Set([...me.past, ...(me.gid ? [me.gid] : [])])) {
         const mine = (await getDocsFromServer(query(cLogs(gid), where('uid', '==', user.uid)))).docs;
-        for (let i = 0; i < mine.length; i += 50) { const b = writeBatch(db); mine.slice(i, i + 50).forEach(d => b.delete(d.ref)); await within(b.commit(), 30000); }
+        const withShot = mine.filter(d => d.data().photo === true), plain = mine.filter(d => d.data().photo !== true);
+        for (const [docs, n] of [[plain, 50], [withShot, 5]]) for (let i = 0; i < docs.length; i += n) { const b = writeBatch(db); docs.slice(i, i + n).forEach(d => { if (docs === withShot) b.delete(rShot(gid, d.id)); b.delete(d.ref); }); await within(b.commit(), 30000); } // con le foto le regole fanno piu' controlli: pochi per volta
       }
       await moveNow(null, { wipe: true });
       stopMe(); await deleteUser(user);
@@ -436,35 +453,89 @@ export const store = {
     if (g?.group?.owner !== uid()) fail('Può farlo solo il capo del gruppo');
     if (who === uid()) fail('Per uscire usa "Esci dal gruppo"');
     if (!navigator.onLine) fail('Serve internet per farlo');
-    const b = writeBatch(db); b.update(rGroup(gid), { banned: arrayUnion(who) }); b.delete(rMember(gid, who));
+    const b = writeBatch(db); b.update(rGroup(gid), { banned: arrayUnion(who), ...(g.group.admin === who ? { admin: '' } : {}) }); b.delete(rMember(gid, who));
     await ask(within(b.commit()));
   },
   async addLog(data = {}) {
     const c = writing(), log = cleanLog({ ...data, tz: undefined }), ref = doc(cLogs(c.gid)), u = uid();
     return inLine(async () => {
-      const comment = await sealed(c, log.comment, ref.id), b = writeBatch(db);
-      b.set(ref, { uid: u, ...log, comment, k: sortKey(log.at), reactions: {} });
+      const comment = await sealed(c, log.comment, ref.id), more = await sealed(c, packMore(log), ref.id, 'more'), b = writeBatch(db), p = isPost(log) ? Date.now() : 0;
+      b.set(ref, { uid: u, ...bare(log), comment, k: sortKey(log.at), reactions: {}, ...(more ? { more } : {}), ...(p ? { p } : {}) }); // il +1 semplice e' identico a quello della 3.1
       countInto(b, c.gid, delta(null, log));
-      commit(b, ref.id, { id: ref.id, uid: u, ...log, reactions: {} }); return ref.id;
+      commit(b, ref.id, normLog(ref.id, { uid: u, ...log, p })); return ref.id;
     });
   },
   async updateLog(id, patch) {
-    const c = writing(); patch = { ...patch };
+    const c = writing(), { shot: raw, ...rest } = patch, shot = raw === undefined ? undefined : cleanShot(raw); // shot = data URL della foto, '' per toglierla
     return inLine(async () => {
-      const old = await ownLog(c, id), log = patchLog(old, patch), diff = {}, b = writeBatch(db);
-      for (const k in log) if (log[k] !== old[k]) diff[k] = log[k];
+      let old = await ownLog(c, id); const ref = doc(cLogs(c.gid), id);
+      if (shot !== undefined && old.photo) { // una foto non si cambia: si toglie (e con lei la verifica), poi se ne mette un'altra
+        const b = writeBatch(db); b.delete(rShot(c.gid, id)); b.update(ref, { photo: false, check: deleteField() });
+        shots.delete(id); commit(b, id, old = { ...old, photo: false, check: 0 });
+      }
+      const log = patchLog(old, rest), diff = {}, b = writeBatch(db), next = { ...old, ...log, photo: old.photo || !!shot };
+      for (const k of BARE) if (log[k] !== old[k]) diff[k] = log[k];
+      if (log.comment !== old.comment) diff.comment = await sealed(c, log.comment, id);
+      if (packMore(log) !== packMore(old)) diff.more = await sealed(c, packMore(log), id, 'more');
+      if (shot) { await c.ready; if (!c.keys) return cannotRead(c); b.set(rShot(c.gid, id), { uid: uid(), data: await sealShot(c.keys.key, shot, ['log.foto', c.gid, id, uid()]) }); diff.photo = true; }
       if (!Object.keys(diff).length) return; // niente da cambiare
-      if ('comment' in diff) diff.comment = await sealed(c, log.comment, id);
       if ('at' in diff) diff.k = sortKey(log.at);
-      b.update(doc(cLogs(c.gid), id), diff); countInto(b, c.gid, delta(old, log));
-      commit(b, id, { ...old, ...log });
+      if (!old.p && isPost(next)) next.p = diff.p = Date.now();
+      b.update(ref, diff); countInto(b, c.gid, delta(old, log));
+      if (shot) keepShot(id, shot);
+      commit(b, id, next);
     });
   },
   async deleteLog(id) {
     const c = writing();
-    return inLine(async () => { const old = await ownLog(c, id), b = writeBatch(db); b.delete(doc(cLogs(c.gid), id)); countInto(b, c.gid, delta(old, null)); commit(b, id, null); });
+    return inLine(async () => { const old = await ownLog(c, id), b = writeBatch(db); if (old.photo) b.delete(rShot(c.gid, id)); b.delete(doc(cLogs(c.gid), id)); countInto(b, c.gid, delta(old, null)); commit(b, id, null); });
   },
   async react(id, emoji) { const c = writing(), e = cleanEmoji(emoji); return inLine(async () => send(updateDoc(doc(cLogs(c.gid), id), { [`reactions.${uid()}`]: e || deleteField() }))); },
+  /** Voto da 1 a 10 al post di un altro; null lo toglie. */
+  async vote(id, n) {
+    const c = writing(), l = anyLog(c, id), u = uid(); n = cleanVote(n); if (l.uid === u) fail('La tua la votano gli altri');
+    return inLine(async () => { const { [u]: _, ...votes } = l.votes; if (n) votes[u] = n; touch(c, id, { votes }); send(updateDoc(doc(cLogs(c.gid), id), { [`votes.${u}`]: n || deleteField() })); });
+  },
+  /** 1 = vera, 2 = falsa, 0 = da rivedere. */
+  async check(id, v) {
+    const c = writing(), l = anyLog(c, id); if (!canCheck(c.group, uid(), l)) fail('Può farlo solo l’admin del gruppo');
+    return inLine(async () => { touch(c, id, { check: v }); send(updateDoc(doc(cLogs(c.gid), id), { check: v || deleteField() })); });
+  },
+  async hidePhoto(id, on) {
+    const c = writing(), l = anyLog(c, id); if (!canHide(c.group, uid(), l)) fail('Può farlo solo l’admin del gruppo');
+    return inLine(async () => { touch(c, id, { hide: !!on }); send(updateDoc(doc(cLogs(c.gid), id), { hide: !!on })); });
+  },
+  /** Chi verifica le foto. "" = nessuno, ci pensa il capo. */
+  async setAdmin(who) {
+    const c = writing(); if (c.group?.owner !== uid()) fail('Può farlo solo il capo del gruppo'); if (who && !c.members?.[who]) fail('Non è più nel gruppo');
+    send(updateDoc(rGroup(c.gid), { admin: who || '' }));
+  },
+  /** La foto di un post, decifrata; null se non c'e' piu' o non si puo' vedere. Costa letture: si chiama solo quando qualcuno la apre. */
+  async loadShot(id) {
+    if (shots.has(id)) return keepShot(id, shots.get(id));
+    const c = g ?? fail('Un attimo, il gruppo si sta caricando'), ref = rShot(needGroup(), id); await c.ready;
+    let s = await getDocFromCache(ref).catch(() => null);
+    if (!s?.exists()) try { s = await within(getDocFromServer(ref), 20000); } catch (e) { if (codeOf(e) === 'permission-denied') return null; throw new Error(say(e)); }
+    const d = s.data(), url = d && await openShot(c.keys?.key, d.data, ['log.foto', c.gid, id, d.uid]);
+    return url ? keepShot(id, url) : null;
+  },
+  /** Post piu' vecchi di quelli in ascolto. */
+  async loadPosts({ before, limit = 20 } = {}) {
+    const gid = needGroup(), c = g ?? fail('Un attimo, il gruppo si sta caricando'); await c.ready;
+    const logs = (await Promise.all((await ask(getDocs(query(cLogs(gid), where('p', '<', before ?? 9999999999999), orderBy('p', 'desc'), max(limit))))).docs.map(d => readLog(c, d)))).filter(Boolean);
+    for (const l of logs) known.set(l.id, l);
+    return logs.filter(l => state.members[l.uid]);
+  },
+  /** Tutti i post di un anno, per il Bwrapped. Dal 15 gennaio si scaricano una volta sola per telefono, prima al massimo ogni 6 ore: poi si usa la copia locale. */
+  async loadYear(year) {
+    const gid = needGroup(), c = g ?? fail('Un attimo, il gruppo si sta caricando'), flag = `bwrapped|${gid}|${year}`; await c.ready;
+    const q = query(cLogs(gid), where('p', '>=', Date.UTC(year, 0, 1) - 864e5), where('p', '<', Date.UTC(year + 1, 0, 15)), orderBy('p', 'desc'), max(5000)); // 15 giorni in piu' per chi racconta in ritardo
+    const end = Date.UTC(year + 1, 0, 15); let n = 0, docs = null;
+    try { const [k, t] = (localStorage[flag] || '').split('|').map(Number); if (t > end || Date.now() - t < 216e5) n = k; } catch {}
+    if (n) { docs = (await getDocsFromCache(q).catch(() => null))?.docs; if (docs && docs.length < n) docs = null; }
+    if (!docs) { docs = (await ask(within(getDocsFromServer(q), 30000))).docs; try { localStorage[flag] = `${docs.length}|${Date.now()}`; } catch {} }
+    return (await Promise.all(docs.map(d => readLog(c, d)))).filter(l => l && state.members[l.uid] && localDate(l).getUTCFullYear() === year);
+  },
   async updateProfile(patch) {
     if (!uid() || !me) fail('Prima devi entrare');
     free(); const p = cleanProfile(patch), gid = me.gid, c = g, u = uid();

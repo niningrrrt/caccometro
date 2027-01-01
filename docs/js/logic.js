@@ -1,8 +1,10 @@
 // Regole comuni ai due magazzini: pulizia dei dati e contatori annuali.
 import { ABC, randomCode } from './crypto.js';
 
-export const emptyState = () => ({ ready: false, uid: null, gid: null, group: null, members: {}, years: {}, logs: [], online: navigator.onLine, pending: 0 });
-export const LOG_PAGE = 60;
+export const emptyState = () => ({ ready: false, uid: null, gid: null, group: null, members: {}, years: {}, logs: [], posts: [], online: navigator.onLine, pending: 0 });
+export const LOG_PAGE = 40, POST_PAGE = 100;
+/** La bacheca in ascolto parte dal lunedi' della settimana scorsa: serve per la vincitrice appena passata. */
+export const postsFrom = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 - 7).getTime();
 const PLACES = ['casa', 'scuola', 'lavoro', 'amici', 'fuori', 'viaggio', 'natura'];
 
 /** In console va solo il codice: gli errori di Firebase si portano dietro indirizzi e risposte del server. */
@@ -58,19 +60,39 @@ export function cleanProfile(p) {
   if (p.goal !== undefined) r.goal = int(p.goal, 0, 100);
   return r;
 }
-/** Log completo e valido (senza id e reazioni). tz = minuti di fuso di chi registra. */
+// --- Il post: cio' che si racconta di una cacca. Potenza e consistenza 1-100, 0 = non detto.
+/** Consistenza (1 liquida, 100 dura) -> scala di Bristol, quella dei contatori. */
+export const bristol = c => !c ? 0 : c <= 12 ? 7 : c <= 30 ? 6 : c <= 45 ? 5 : c <= 60 ? 4 : c <= 78 ? 3 : c <= 92 ? 2 : 1;
+export const cleanTag = t => text(String(t ?? '').replace(/[#@\s]+/g, ' '), 200).toLowerCase().slice(0, 24).trim();
+const list = (v, clean, n) => [...new Set((Array.isArray(v) ? v : []).slice(0, 60).map(clean).filter(Boolean))].slice(0, n);
+const more = l => ({ power: int(l.power, 0, 100), cons: int(l.cons, 0, 100), tags: list(l.tags, t => typeof t === 'string' ? cleanTag(t) : '', 8), pals: list(l.pals, u => okId(u) ? u : '', 20) });
+/** I pezzi del post che viaggiano cifrati insieme, in un campo solo. "" se non c'e' niente. */
+export function packMore(l) { const m = more(l); return m.power || m.cons || m.tags.length || m.pals.length ? JSON.stringify(m) : ''; }
+export function openMore(s) { try { return more(JSON.parse(s) ?? {}); } catch { return more({}); } }
+/** Vale come post (e va in bacheca) se racconta qualcosa. */
+export const isPost = l => !!(l.comment || l.photo || packMore(l));
+export function cleanVote(n) { if (n && !(Number.isInteger(n) && n >= 1 && n <= 10)) throw new Error('Il voto va da 1 a 10'); return n || 0; }
+const SHOT = 150000; // lunghezza massima del data URL di una foto: circa 110 KB
+export function cleanShot(s) { if (s && !(typeof s === 'string' && s.length <= SHOT && JPEG.test(s))) throw new Error('Questa foto non va bene'); return s || ''; }
+/** Puo' dire se la foto e' vera: l'admin. Il capo solo se l'admin non c'e' o se la foto e' sua. Mai sulla propria. */
+export const canCheck = (g, me, l) => !!l.photo && l.uid !== me && (g.admin === me || (g.owner === me && (!g.admin || g.admin === l.uid)));
+export const canHide = (g, me, l) => !!l.photo && (g.admin === me || g.owner === me);
+
+/** Log completo e valido (senza id, reazioni, voti e foto). tz = minuti di fuso di chi registra. */
 export function cleanLog(l) {
   const at = Math.round(Number(l.at ?? Date.now()));
   if (!(at >= 1e12)) throw new Error('Data non valida');
   if (at > Date.now() + 6e4) throw new Error('Non puoi registrare una cacca nel futuro');
-  return { at, tz: (Number.isInteger(l.tz) ? l.tz : -new Date(at).getTimezoneOffset()) || 0, /* mai -0: Firestore lo salva come decimale e le regole lo rifiutano */ type: int(l.type, 0, 7), rating: int(l.rating, 0, 5), comment: text(l.comment, 280), place: PLACES.includes(l.place) ? l.place : '', secs: int(l.secs, 0, 86400) };
+  return { at, tz: (Number.isInteger(l.tz) ? l.tz : -new Date(at).getTimezoneOffset()) || 0, /* mai -0: Firestore lo salva come decimale e le regole lo rifiutano */ type: bristol(int(l.cons, 0, 100)) || int(l.type, 0, 7), rating: int(l.rating, 0, 5), comment: text(l.comment, 280), place: PLACES.includes(l.place) ? l.place : '', secs: int(l.secs, 0, 86400), ...more(l) };
 }
 /** Modifica: se cambia la data si ricalcola il fuso. */
-export const patchLog = (old, patch) => cleanLog({ ...old, ...patch, tz: patch.at !== undefined && patch.at !== old.at ? undefined : old.tz });
+export const patchLog = (old, patch) => cleanLog({ ...old, ...(patch.cons === 0 && old.cons ? { type: 0 } : {}), ...patch, tz: patch.at !== undefined && patch.at !== old.at ? undefined : old.tz });
 
+/** L'ora di chi ha registrato, da leggere con getUTC*. */
+export const localDate = l => new Date(l.at + (l.tz ?? -new Date(l.at).getTimezoneOffset()) * 6e4);
 // --- Contatori: cosa vale un log nel suo anno, come percorsi "days.0131"
 function worth(l) {
-  const d = new Date(l.at + (l.tz ?? -new Date(l.at).getTimezoneOffset()) * 6e4), p = n => String(n).padStart(2, '0');
+  const d = localDate(l), p = n => String(n).padStart(2, '0');
   const w = { total: 1, secs: l.secs, timed: l.secs ? 1 : 0, ratingSum: l.rating, rated: l.rating ? 1 : 0, ['days.' + p(d.getUTCMonth() + 1) + p(d.getUTCDate())]: 1, ['hours.' + d.getUTCHours()]: 1 };
   if (l.type) w['types.' + l.type] = 1;
   if (l.place) w['places.' + l.place] = 1;
@@ -100,11 +122,12 @@ export function addDelta(doc, inc) {
 }
 const millis = t => int(t?.toMillis ? t.toMillis() : t, 0, 9e15);
 export const normMember = (uid, d = {}) => ({ uid, name: text(d.name, 24) || 'Senza nome', photo: typeof d.photo === 'string' && d.photo.length < 60000 && JPEG.test(d.photo) ? d.photo : '', color: int(d.color ?? 50, 0, 360), bio: text(d.bio, 160), goal: int(d.goal, 0, 100), joinedAt: millis(d.joinedAt) });
-export const normGroup = (gid, d, name) => ({ gid, name: text(name, 24) || 'Gruppo', owner: okId(d.owner) ? d.owner : '', createdAt: millis(d.createdAt), banned: Array.isArray(d.banned) ? d.banned.filter(okId) : [], locked: d.locked === true });
+export const normGroup = (gid, d, name) => ({ gid, name: text(name, 24) || 'Gruppo', owner: okId(d.owner) ? d.owner : '', admin: okId(d.admin) ? d.admin : '', createdAt: millis(d.createdAt), banned: Array.isArray(d.banned) ? d.banned.filter(okId) : [], locked: d.locked === true });
 /** null se il log non e' valido. */
 export function normLog(id, d) {
   if (!okId(id) || !okId(d?.uid) || !(d.at >= 1e12 && d.at < 1e13)) return null;
   const reactions = Object.fromEntries(Object.entries(d.reactions && typeof d.reactions === 'object' ? d.reactions : {}).filter(([u, e]) => okId(u) && okEmoji(e)));
-  return { id, uid: d.uid, at: int(d.at, 1e12, 1e13), tz: int(d.tz, -900, 900) || 0, type: int(d.type, 0, 7), rating: int(d.rating, 0, 5), comment: text(d.comment, 280), place: PLACES.includes(d.place) ? d.place : '', secs: int(d.secs, 0, 86400), reactions };
+  const votes = Object.fromEntries(Object.entries(d.votes && typeof d.votes === 'object' ? d.votes : {}).filter(([u, n]) => okId(u) && u !== d.uid && Number.isInteger(n) && n >= 1 && n <= 10));
+  return { id, uid: d.uid, at: int(d.at, 1e12, 1e13), tz: int(d.tz, -900, 900) || 0, type: int(d.type, 0, 7), rating: int(d.rating, 0, 5), comment: text(d.comment, 280), place: PLACES.includes(d.place) ? d.place : '', secs: int(d.secs, 0, 86400), reactions, ...more(d), p: d.p >= 1e12 && d.p < 1e13 ? int(d.p, 1e12, 1e13) : 0, photo: d.photo === true, votes, check: int(d.check, 0, 2), hide: d.hide === true };
 }
 export const heir = members => [...members].sort((a, b) => a.joinedAt - b.joinedAt || (a.uid < b.uid ? -1 : 1))[0];

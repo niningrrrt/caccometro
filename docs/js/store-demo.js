@@ -1,7 +1,7 @@
 // Magazzino di prova: tutto in localStorage, niente rete.
 // ?demo        -> gia' entrato come "Ale" (password demo123), gruppo finto, invito TRPPA234PRVA5678
 // ?demo=nuovo  -> da zero a ogni caricamento, solo in memoria; per provare "entra con codice" usa TRPPA234PRVA5678
-import { emptyState, LOG_PAGE, report, cleanName, nameKey, checkPassword, cleanEmoji, newCode, cleanCode, colorFrom, cleanProfile, cleanLog, patchLog, delta, addDelta, normYear, normMember, normLog, heir } from './logic.js';
+import { emptyState, LOG_PAGE, POST_PAGE, postsFrom, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, cleanName, nameKey, checkPassword, cleanEmoji, newCode, cleanCode, colorFrom, cleanProfile, cleanLog, patchLog, delta, addDelta, normYear, normMember, normLog, heir } from './logic.js';
 
 const KEY = 'demo.db', DAY = 864e5, CODE = 'TRPPA234', SECRET = 'PRVA5678';
 const fresh = new URLSearchParams(location.search).get('demo') === 'nuovo';
@@ -16,6 +16,26 @@ const PEOPLE = [
   { uid: 'pietro', name: 'Pietro', color: 95, bio: 'Solo a casa mia, grazie', goal: 0, rate: .8, home: .96 },
 ];
 const COMMENTS = ['Un capolavoro, peccato non poterlo esporre', 'Veloce e indolore', 'Ho finito tutti i video da guardare', 'Carta quasi finita, momento di tensione', 'Merito del kebab di ieri', 'Il caffè ha fatto il suo dovere', 'Mi sento un chilo in meno', 'Gambe addormentate', 'Tempismo perfetto, come sempre', 'Nuovo record personale', 'Poteva andare peggio', 'La pausa migliore della giornata', 'Esperienza da dimenticare', 'Le lenticchie non perdonano', 'Silenzio, concentrazione, risultato', 'Ho risolto un problema di fisica nel frattempo', 'Qualcuno ha bussato tre volte', 'Dieci minuti di pace', 'Oggi niente da segnalare', 'Troppa pizza, zero rimpianti', 'Sveglia naturale', 'Da raccontare ai nipoti', 'Mi hanno dato per disperso', 'Standard elevatissimo', 'Ci rivediamo domani'];
+// Racconti finti: tag con quanto sono frequenti, e a quale consistenza stanno bene.
+const TAGS = [['pasta e pesto', 5, 20, 55], ['bonbon', 4, 80, 100], ['cascata', 3, 1, 25], ['diarrea', 3, 1, 20], ['mattone', 3, 75, 100], ['serpente', 5, 40, 70], ['esplosiva', 3, 1, 50], ['fantasma', 3, 45, 75], ['doppietta', 2, 1, 100], ['piccante', 2, 1, 45], ['post kebab', 2, 1, 60], ['prima di uscire', 2, 1, 100]];
+/** Racconto di un log: generatore a parte, cosi' i conteggi finti restano quelli di sempre. */
+function tell(g, log, r) {
+  if (!log.comment && r() > .35) return log;
+  const ids = Object.keys(g.members).filter(u => u !== log.uid), cons = log.type ? Math.round([0, 96, 85, 70, 53, 38, 22, 7][log.type] + r() * 6 - 3) : 0;
+  const fit = TAGS.filter(t => !cons || (cons >= t[2] && cons <= t[3])), tags = []; for (let n = r() < .75 ? 1 + Math.floor(r() * 3) : 0; n--;) tags.push(pick(r, fit));
+  Object.assign(log, cleanLog({ ...log, power: r() < .85 ? Math.round(12 + 88 * Math.sqrt(r()) * (log.uid === 'tommi' ? 1 : .88)) : 0, cons, tags, pals: r() < .14 ? [ids[Math.floor(r() * r() * ids.length)]] : [] }));
+  log.photo = r() < .3; log.p = log.at + 9e4; log.votes = {};
+  for (const u of ids) if (r() < .6) log.votes[u] = Math.max(1, Math.min(10, Math.round(4 + (log.power || 50) / 25 + r() * 4 - (u === 'giulia' ? 2.5 : 1))));
+  if (log.photo && r() < .6 && Date.now() - log.at > 2 * DAY) log.check = r() < .88 ? 1 : 2;
+  return log;
+}
+/** Foto finta: un disegno diverso per ogni post, mai salvato. */
+function drawShot(id) {
+  const r = rng([...id].reduce((a, c) => Math.imul(a, 31) + c.charCodeAt(0) | 0, 7)), c = document.createElement('canvas'); c.width = 640; c.height = 640; const x = c.getContext('2d'), oval = (X, Y, a, b, f) => { x.fillStyle = f; x.beginPath(); x.ellipse(X, Y, a, b, 0, 0, 7); x.fill(); };
+  x.fillStyle = `hsl(${Math.round(r() * 360)} 30% 82%)`; x.fillRect(0, 0, 640, 640); oval(320, 350, 260, 225, '#fff'); oval(320, 360, 205, 170, '#dfeaf2'); oval(320, 385, 175, 130, '#b9d5e6');
+  const h = 24 + r() * 14, n = 2 + Math.floor(r() * 3), cx = 300 + r() * 40; for (let i = 0; i < n; i++) { const w = 120 - i * (80 / n); oval(cx, 430 - i * 48, w, 34, `hsl(${h} 45% ${26 + i * 5}%)`); oval(cx - w * .35, 420 - i * 48, w * .3, 8, `hsl(${h} 45% ${40 + i * 5}%)`); }
+  return c.toDataURL('image/jpeg', .8);
+}
 const EMOJI = ['👏', '😂', '👑', '🤢', '🔥', '🫡'];
 function rng(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const pick = (r, pairs) => { let x = r() * pairs.reduce((s, p) => s + p[1], 0); for (const [v, w] of pairs) if ((x -= w) < 0) return v; return pairs[0][0]; };
@@ -35,15 +55,15 @@ function fillDays(g, from, people) {
         const type = pick(r, [[0, 1], [1, .6], [2, 1.4], [3, 3], [4, 6], [5, 1.6], [6, 1.2], [7, .5]]), rating = r() < .25 ? 0 : Math.max(1, Math.min(5, Math.round((type === 4 ? 4.4 : type === 3 ? 3.8 : 2.6) + r() * 1.6 - .8)));
         const secs = r() < .55 ? Math.round(90 + r() * r() * 1100) : 0, comment = r() < .3 ? COMMENTS[Math.floor(r() * COMMENTS.length)] : '', reactions = {};
         for (const u of ids) if (u !== p.uid && r() < (comment ? .35 : .1)) reactions[u] = EMOJI[Math.floor(r() * EMOJI.length)];
-        if (at < Date.now()) put(g, { id: `d${n}${p.uid}${i}`, uid: p.uid, ...cleanLog({ at, type, rating, comment, place, secs }), reactions });
+        if (at < Date.now()) { const id = `d${n}${p.uid}${i}`; put(g, tell(g, { id, uid: p.uid, ...cleanLog({ at, type, rating, comment, place, secs }), reactions }, rng(n * 53 + p.uid.charCodeAt(1) * 977 + i * 11))); }
       }
     }
   }
   g.filled = today; sortLogs(g);
 }
 function seed() {
-  const start = midnight(-243), d = { v: 2, me: fresh ? null : 'io', users: {}, groups: {} };
-  const people = fresh ? PEOPLE.slice(1) : PEOPLE, g = d.groups[CODE] = { secret: SECRET, info: { name: 'I Regolari', owner: people[0].uid, createdAt: start.getTime(), banned: [], locked: false }, members: {}, years: {}, logs: [] };
+  const start = midnight(-243), d = { v: 3, shots: {}, me: fresh ? null : 'io', users: {}, groups: {} };
+  const people = fresh ? PEOPLE.slice(1) : PEOPLE, g = d.groups[CODE] = { secret: SECRET, info: { name: 'I Regolari', owner: people[0].uid, createdAt: start.getTime(), banned: [], locked: false, admin: '' }, members: {}, years: {}, logs: [] };
   people.forEach((p, i) => {
     const prof = { name: p.name, photo: '', color: p.color, bio: p.bio, goal: p.goal };
     d.users[p.uid] = { ...prof, key: nameKey(p.name), pass: hash('demo123'), gid: CODE, saved: {} };
@@ -56,7 +76,7 @@ function load() {
   if (fresh) return seed();
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d?.v === 2 && d.users && d.groups && (!d.me || d.users[d.me])) {
+    if (d?.v === 3 && d.users && d.groups && (!d.me || d.users[d.me])) {
       const g = d.groups[CODE], today = dayNo(new Date());
       if (g?.filled < today) fillDays(g, g.filled + 1, PEOPLE.filter(p => p.uid !== 'io' && g.members[p.uid]));
       return d;
@@ -80,6 +100,9 @@ const check = (u, p) => { if (!u || u.pass !== hash(p)) fail('Nome o password sb
 const byKey = k => Object.entries(db.users).find(([, u]) => u.key === k);
 function ownLog(id) { const g = group(), l = g.logs.find(x => x.id === id); if (!l) fail('Questa cacca non esiste più'); if (l.uid !== db.me) fail('Puoi cambiare solo le tue'); return [g, l]; }
 
+const posts = g => g.logs.filter(l => l.p && g.members[l.uid]).sort((a, b) => b.p - a.p);
+const anyLog = id => group().logs.find(x => x.id === id) ?? fail('Questa cacca non esiste più');
+const drop = id => { const l = anyLog(id); delete db.shots[id]; l.photo = false; l.check = 0; };
 function build() {
   const s = { ...emptyState(), ready: true }, u = db.users[db.me];
   if (!u) return s;
@@ -90,6 +113,7 @@ function build() {
   for (const id in g.members) s.members[id] = normMember(id, g.members[id]);
   for (const id in g.years) if (s.members[g.years[id].uid]) s.years[id] = normYear(g.years[id]);
   s.logs = g.logs.filter(l => s.members[l.uid]).slice(0, LOG_PAGE).map(l => normLog(l.id, l));
+  s.posts = posts(g).filter(l => l.p >= postsFrom()).slice(0, POST_PAGE).map(l => normLog(l.id, l));
   return s;
 }
 function save() {
@@ -101,7 +125,7 @@ function move(gid) {
   const uid = db.me, u = user(), g = db.groups[u.gid];
   if (g) {
     for (const id in g.years) if (g.years[id].uid === uid) { u.saved[g.years[id].year] = g.years[id]; delete g.years[id]; }
-    delete g.members[uid];
+    delete g.members[uid]; if (g.info.admin === uid) g.info.admin = '';
     if (g.info.owner === uid) g.info.owner = heir(Object.entries(g.members).map(([id, m]) => ({ uid: id, ...m })))?.uid ?? uid;
   }
   u.gid = gid;
@@ -133,13 +157,13 @@ export const store = {
   deleteAccount(password) {
     const uid = db.me; if (user().pass !== hash(password)) fail('Password sbagliata');
     const gid = user().gid; move(null);
-    for (const g of Object.values(db.groups)) { g.logs = g.logs.filter(l => l.uid !== uid); for (const l of g.logs) delete l.reactions[uid]; }
+    for (const g of Object.values(db.groups)) { g.logs = g.logs.filter(l => l.uid !== uid); for (const l of g.logs) { delete l.reactions[uid]; if (l.votes) delete l.votes[uid]; } }
     if (gid && !Object.keys(db.groups[gid].members).length) delete db.groups[gid];
     delete db.users[uid]; db.me = null; save();
   },
   createGroup(name) {
     user(); name = cleanName(name, 'gruppo'); const code = newCode(), gid = code.slice(0, 8);
-    db.groups[gid] = { secret: code.slice(8), info: { name, owner: db.me, createdAt: Date.now(), banned: [], locked: false }, members: {}, years: {}, logs: [] };
+    db.groups[gid] = { secret: code.slice(8), info: { name, owner: db.me, createdAt: Date.now(), banned: [], locked: false, admin: '' }, members: {}, years: {}, logs: [] };
     move(gid); save(); return gid;
   },
   joinGroup(code) {
@@ -161,12 +185,23 @@ export const store = {
     const me = db.me; db.me = uid; move(null); db.me = me; g.info.banned.push(uid); save();
   },
   addLog(data = {}) {
-    const g = group(), log = { id: 'l' + newCode(), uid: db.me, ...cleanLog({ ...data, tz: undefined }), reactions: {} };
+    const g = group(), log = { id: 'l' + newCode(), uid: db.me, ...cleanLog({ ...data, tz: undefined }), reactions: {}, votes: {} };
+    if (isPost(log)) log.p = Date.now();
     put(g, log); sortLogs(g); save(); return log.id;
   },
-  updateLog(id, patch) { const [g, l] = ownLog(id), n = patchLog(l, patch); bump(g, l.uid, delta(l, n)); Object.assign(l, n); sortLogs(g); save(); },
-  deleteLog(id) { const [g, l] = ownLog(id); bump(g, l.uid, delta(l, null)); g.logs.splice(g.logs.indexOf(l), 1); save(); },
+  updateLog(id, { shot, ...patch }) {
+    const [g, l] = ownLog(id), n = patchLog(l, patch); if (shot !== undefined) { shot = cleanShot(shot); drop(id); if (shot) { db.shots[id] = shot; l.photo = true; } }
+    bump(g, l.uid, delta(l, n)); Object.assign(l, n); if (!l.p && isPost(l)) l.p = Date.now(); sortLogs(g); save();
+  },
+  deleteLog(id) { const [g, l] = ownLog(id); bump(g, l.uid, delta(l, null)); g.logs.splice(g.logs.indexOf(l), 1); delete db.shots[id]; save(); },
   react(id, emoji) { emoji = cleanEmoji(emoji); const l = group().logs.find(x => x.id === id); if (!l) fail('Questa cacca non esiste più'); if (emoji) l.reactions[db.me] = emoji; else delete l.reactions[db.me]; save(); },
+  vote(id, n) { const l = anyLog(id); n = cleanVote(n); if (l.uid === db.me) fail('La tua la votano gli altri'); l.votes ??= {}; if (n) l.votes[db.me] = n; else delete l.votes[db.me]; save(); },
+  check(id, v) { const l = anyLog(id); if (!canCheck(group().info, db.me, l)) fail('Può farlo solo l’admin del gruppo'); l.check = v; save(); },
+  hidePhoto(id, on) { const l = anyLog(id); if (!canHide(group().info, db.me, l)) fail('Può farlo solo l’admin del gruppo'); l.hide = !!on; save(); },
+  setAdmin(who) { const g = group(); if (g.info.owner !== db.me) fail('Può farlo solo il capo del gruppo'); if (who && !g.members[who]) fail('Non è più nel gruppo'); g.info.admin = who || ''; save(); },
+  async loadShot(id) { await new Promise(r => setTimeout(r, 250)); const l = anyLog(id); return !l.photo || (l.hide && l.uid !== db.me && !canHide(group().info, db.me, l)) ? null : db.shots[id] ?? drawShot(id); },
+  loadPosts({ before = Infinity, limit = 20 } = {}) { return posts(group()).filter(l => l.p < before).slice(0, limit).map(l => normLog(l.id, l)); },
+  loadYear(year) { return posts(group()).filter(l => localDate(l).getUTCFullYear() === year).map(l => normLog(l.id, l)); },
   updateProfile(patch) { const u = user(), p = cleanProfile(patch), m = db.groups[u.gid]?.members[db.me]; Object.assign(u, p); if (m) Object.assign(m, p); save(); },
   loadLogs({ uid, before = Infinity, limit = 30 } = {}) { const g = group(); return g.logs.filter(l => g.members[l.uid] && (!uid || l.uid === uid) && l.at < (before ?? Infinity)).slice(0, limit).map(l => normLog(l.id, l)); },
 };

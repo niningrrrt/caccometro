@@ -60,6 +60,7 @@ async function seal(key, bytes, where) {
   const all = new Uint8Array(12 + c.length); all.set(iv); all.set(c, 12);
   return '1.' + toB64url(all);
 }
+const unseal = async (key, sealed, where) => { const all = fromB64(sealed.slice(2)); return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12), additionalData: aad(where) }, key, all.subarray(12))); };
 function open(kind, key, sealed, where, decode) {
   if (sealed === '') return Promise.resolve('');
   if (!key || typeof sealed !== 'string' || sealed.length > MAX_SEALED) return Promise.resolve(null);
@@ -67,8 +68,7 @@ function open(kind, key, sealed, where, decode) {
   return caches.get(key)?.get(id) ?? remember(key, id, (async () => {
     try {
       if (!/^1\.[A-Za-z0-9_-]{38,}$/.test(sealed)) return null;
-      const all = fromB64(sealed.slice(2));
-      return decode(new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12), additionalData: aad(where) }, key, all.subarray(12))));
+      return decode(await unseal(key, sealed, where));
     } catch { return null; }
   })());
 }
@@ -83,9 +83,16 @@ export async function sealText(key, text, where) {
 export const openText = (key, sealed, where) => open('t', key, sealed, where, b => { let n = b.length; while (n && !b[n - 1]) n--; return b[n - 1] === 0x80 ? dec.decode(b.subarray(0, n - 1)) : null; });
 const isJpeg = b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 /** Si cifrano i byte della foto, non il data URL: pesa un quarto in meno e in uscita puo' essere solo una JPEG. */
+const jpegBytes = url => { const b = url.startsWith(JPEG) ? fromB64(url.slice(JPEG.length)) : []; if (!isJpeg(b)) throw new Error('Questa foto non va bene'); return b; };
+/** Foto dei post: piu' grandi di quelle del profilo, quindi MAI nella memoria dei testi gia' aperti (riempirebbero la RAM). */
+export const sealShot = async (key, url, where) => seal(key, jpegBytes(url), where);
+export async function openShot(key, sealed, where) {
+  if (!key || typeof sealed !== 'string' || sealed.length > 200100 || !/^1\.[A-Za-z0-9_-]{38,}$/.test(sealed)) return null;
+  try { const b = await unseal(key, sealed, where); return isJpeg(b) ? JPEG + toB64(b) : null; } catch { return null; }
+}
 export async function sealPhoto(key, url, where) {
   if (!url) return '';
-  const b = url.startsWith(JPEG) ? fromB64(url.slice(JPEG.length)) : []; if (!isJpeg(b)) throw new Error('Questa foto non va bene');
+  const b = jpegBytes(url);
   const s = await seal(key, b, where); remember(key, slot('f', where, s), Promise.resolve(url));
   return s;
 }

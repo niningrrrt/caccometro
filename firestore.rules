@@ -43,18 +43,21 @@ service cloud.firestore {
 
     match /groups/{gid} {
       function groupOk(d) {
-        return d.keys().hasOnly(['name', 'owner', 'createdAt', 'banned', 'locked'])
+        return d.keys().hasOnly(['name', 'owner', 'createdAt', 'banned', 'locked', 'admin'])
           && sealedOk(d.name, 220) && (d.name != '' || d.locked) && d.owner is string && d.createdAt is int
-          && d.banned is list && d.banned.size() <= 500 && d.locked is bool;
+          && d.banned is list && d.banned.size() <= 500 && d.locked is bool && textOk(d.get('admin', ''), 128);
       }
       // Chi ha il gid vede il gruppo (nome cifrato); l'elenco dei gruppi non si puo' chiedere (niente "list").
       allow get: if signed();
       allow create: if signed() && gid.matches('^[A-HJKMNP-Z2-9]{8}$') && groupOk(request.resource.data)
         && request.resource.data.owner == me() && request.resource.data.banned.size() == 0 && !request.resource.data.locked && memberAfter(gid);
       allow update: if signed() && groupOk(request.resource.data) && (
-        // il capo: nome, esclusi, chiusura, passaggio a un altro membro
-        (resource.data.owner == me() && changed().hasOnly(['name', 'owner', 'banned', 'locked'])
-          && (request.resource.data.owner == me() || exists(memberPath(gid, request.resource.data.owner))))
+        // il capo: nome, esclusi, chiusura, passaggio a un altro membro, scelta dell'admin delle foto
+        (resource.data.owner == me() && changed().hasOnly(['name', 'owner', 'banned', 'locked', 'admin'])
+          && (request.resource.data.owner == me() || exists(memberPath(gid, request.resource.data.owner)))
+          && (!('admin' in changed()) || request.resource.data.get('admin', '') == '' || exists(memberPath(gid, request.resource.data.admin))))
+        // l'admin puo' solo dimettersi (serve quando esce dal gruppo)
+        || (changed().hasOnly(['admin']) && resource.data.get('admin', '') == me() && request.resource.data.get('admin', '') == '')
         // gruppo rimasto senza capo: un membro puo' prendere il posto
         || (changed().hasOnly(['owner']) && request.resource.data.owner == me()
           && isMember(gid) && !exists(memberPath(gid, resource.data.owner))));
@@ -98,9 +101,15 @@ service cloud.firestore {
         allow delete: if signed() && resource.data.uid == me();
       }
 
+      function logPath(id) { return /databases/$(database)/documents/groups/$(gid)/logs/$(id); }
+      function shotPath(id) { return /databases/$(database)/documents/groups/$(gid)/photos/$(id); }
+
       match /logs/{id} {
+        // more = potenza, consistenza, tag e amici, tutto cifrato; p = quando e' diventato un post; photo = c'e' una foto in photos/{id}
         function logOk(d) {
-          return d.keys().hasOnly(['uid', 'at', 'tz', 'k', 'type', 'rating', 'comment', 'place', 'secs', 'reactions'])
+          return d.keys().hasOnly(['uid', 'at', 'tz', 'k', 'type', 'rating', 'comment', 'place', 'secs', 'reactions', 'more', 'p', 'photo', 'votes', 'check', 'hide'])
+            && sealedOk(d.get('more', ''), 2500) && d.get('photo', false) is bool
+            && (!('p' in d) || (d.p is int && d.p >= 1000000000000 && d.p <= request.time.toMillis() + 86400000))
             && d.uid == me() && d.at is int && d.at >= 1000000000000 && d.at <= request.time.toMillis() + 86400000
             && d.k == me() + '_' + string(d.at) && id.matches('^[A-Za-z0-9]{1,40}$') && intOk(d.tz, -900, 900)
             && intOk(d.type, 0, 7) && intOk(d.rating, 0, 5) && sealedOk(d.comment, 1240) && intOk(d.secs, 0, 86400)
@@ -112,13 +121,50 @@ service cloud.firestore {
           return changed().hasOnly(['reactions']) && r.diff(resource.data.reactions).affectedKeys().hasOnly([me()])
             && (!(me() in r) || textOk(r[me()], 16));
         }
+        // L'autore cambia solo la sua parte: mai reazioni, voti, verifica o foto nascosta.
+        // Togliere o mettere la foto azzera la verifica; "photo" dice sempre il vero sul documento della foto.
+        function myEdit() {
+          let d = request.resource.data;
+          return resource.data.uid == me() && logOk(d)
+            && changed().hasOnly(['at', 'tz', 'k', 'type', 'rating', 'comment', 'place', 'secs', 'more', 'p', 'photo', 'check'])
+            && (!('check' in changed()) || (!('check' in d) && 'photo' in changed()))
+            && (!('photo' in changed()) || (!('check' in d) && d.get('photo', false) == existsAfter(shotPath(id))));
+        }
+        // Voto da 1 a 10: solo il mio, solo sui post, mai sul mio.
+        function myVote() {
+          let v = request.resource.data.votes;
+          return changed().hasOnly(['votes']) && resource.data.uid != me() && 'p' in resource.data
+            && v.diff(resource.data.get('votes', {})).affectedKeys().hasOnly([me()]) && (!(me() in v) || intOk(v[me()], 1, 10));
+        }
+        // Foto vera (1) o falsa (2): l'admin; il capo solo se l'admin manca o se la foto e' dell'admin. Mai sulla propria.
+        function myCheck() {
+          let g = get(groupPath(gid)).data;
+          return changed().hasOnly(['check']) && resource.data.uid != me() && resource.data.get('photo', false)
+            && intOk(request.resource.data.get('check', 1), 1, 2)
+            && (g.get('admin', '') == me() || (g.owner == me() && g.get('admin', '') in ['', resource.data.uid]));
+        }
+        function myHide() {
+          return changed().hasOnly(['hide']) && resource.data.get('photo', false) && request.resource.data.get('hide', false) is bool && boss();
+        }
         allow read: if signed() && (isMember(gid) || resource.data.uid == me());
-        allow create: if signed() && logOk(request.resource.data) && request.resource.data.reactions.size() == 0 && isMember(gid);
+        allow create: if signed() && logOk(request.resource.data) && request.resource.data.reactions.size() == 0
+          && !request.resource.data.keys().hasAny(['votes', 'check', 'hide']) && !request.resource.data.get('photo', false) && isMember(gid);
         // Una modifica che non cambia nulla e' vietata: un invio ripetuto non conta due volte negli anni.
-        allow update: if isMember(gid) && changed().size() > 0 && (myReaction()
-          || (resource.data.uid == me() && logOk(request.resource.data) && request.resource.data.reactions == resource.data.reactions));
-        // Ognuno puo' sempre cancellare i propri, anche dopo essere uscito (serve a "Elimina account").
-        allow delete: if signed() && resource.data.uid == me();
+        allow update: if isMember(gid) && changed().size() > 0 && (myEdit() || myReaction() || myVote() || myCheck() || myHide());
+        // Ognuno puo' sempre cancellare i propri, anche dopo essere uscito (serve a "Elimina account"). La foto va via insieme.
+        allow delete: if signed() && resource.data.uid == me() && (!resource.data.get('photo', false) || !existsAfter(shotPath(id)));
+      }
+
+      // --- Foto dei post: un documento a parte, cifrato, letto solo quando qualcuno la apre. Non si cambia: si toglie e si rimette.
+      function boss() { let g = get(groupPath(gid)).data; return g.owner == me() || g.get('admin', '') == me(); }
+      match /photos/{id} {
+        allow get: if signed() && (resource.data.uid == me()
+          || (isMember(gid) && (!get(logPath(id)).data.get('hide', false) || boss())));
+        allow create: if signed() && request.resource.data.keys().hasOnly(['uid', 'data']) && request.resource.data.uid == me()
+          && textOk(request.resource.data.data, 200100) && request.resource.data.data.matches('^1[.].*') && isMember(gid)
+          && getAfter(logPath(id)).data.uid == me() && getAfter(logPath(id)).data.get('photo', false);
+        allow delete: if signed() && (resource == null || resource.data.uid == me())
+          && (!existsAfter(logPath(id)) || !getAfter(logPath(id)).data.get('photo', false));
       }
     }
   }
