@@ -57,6 +57,16 @@ export function cleanLook(l) {
 export function packLook(l) { const c = Object.fromEntries(Object.entries(cleanLook(l)).filter(([, v]) => v)); return Object.keys(c).length ? JSON.stringify(c) : ''; }
 /** Status ancora valido, o null. */
 export const statusOf = (m, now = Date.now()) => { const l = m?.look; return l && (l.se || l.st) && (!l.su || l.su > now) ? { emoji: l.se, text: l.st } : null; };
+// --- Achievement presi: {got: {id: giorno}, pin: [fino a 3 in vetrina]}. Giorno = giorni dal 1970. Gli id sconosciuti si tengono: possono venire da una versione piu' nuova.
+const medal = s => typeof s === 'string' && /^[a-z]{1,16}$/.test(s) && !(s in {});
+export function cleanMedals(m) {
+  if (typeof m === 'string') try { m = JSON.parse(m); } catch { m = null; }
+  m = m && typeof m === 'object' ? m : {}; const g = m.got && typeof m.got === 'object' ? m.got : {}, got = Object.fromEntries(Object.entries(g).filter(([k, d]) => medal(k) && d > 0).slice(0, 80).map(([k, d]) => [k, int(d, 1, 99999)]));
+  return { got, pin: [...new Set(Array.isArray(m.pin) ? m.pin : [])].filter(k => medal(k) && k in got).slice(0, 3) };
+}
+export function packMedals(m) { const c = cleanMedals(m); return Object.keys(c.got).length ? JSON.stringify(c) : ''; }
+/** Una volta presi non si perdono: unisce tutto, vale la data piu' vecchia. La vetrina e' quella di a, se dice qualcosa. */
+export function mergeMedals(a, b) { a = cleanMedals(a); b = cleanMedals(b); const got = { ...b.got }; for (const k in a.got) got[k] = Math.min(a.got[k], got[k] ?? 99999); return cleanMedals({ got, pin: a.pin.length ? a.pin : b.pin }); }
 /** Uscendo dal gruppo la foto del banner resta la' e viene cancellata: qui si torna a quello semplice. */
 export const withoutShot = l => l?.banner === 'foto' ? { ...l, banner: '', bt: 0 } : l;
 export function cleanBanner(s) { if (s && !(typeof s === 'string' && s.length <= 74000 && JPEG.test(s))) throw new Error('Questa foto non va bene'); return s || ''; }
@@ -144,7 +154,7 @@ export function addDelta(doc, inc) {
   return doc;
 }
 const millis = t => int(t?.toMillis ? t.toMillis() : t, 0, 9e15);
-export const normMember = (uid, d = {}) => ({ uid, name: text(d.name, 24) || 'Senza nome', photo: typeof d.photo === 'string' && d.photo.length < 60000 && JPEG.test(d.photo) ? d.photo : '', color: int(d.color ?? 50, 0, 360), bio: text(d.bio, 160), goal: int(d.goal, 0, 100), joinedAt: millis(d.joinedAt), look: cleanLook(d.look) });
+export const normMember = (uid, d = {}) => ({ uid, name: text(d.name, 24) || 'Senza nome', photo: typeof d.photo === 'string' && d.photo.length < 60000 && JPEG.test(d.photo) ? d.photo : '', color: int(d.color ?? 50, 0, 360), bio: text(d.bio, 160), goal: int(d.goal, 0, 100), joinedAt: millis(d.joinedAt), look: cleanLook(d.look), medals: cleanMedals(d.medals) });
 export const normGroup = (gid, d, name) => ({ gid, name: text(name, 24) || 'Gruppo', owner: okId(d.owner) ? d.owner : '', admin: okId(d.admin) ? d.admin : '', createdAt: millis(d.createdAt), banned: Array.isArray(d.banned) ? d.banned.filter(okId) : [], locked: d.locked === true });
 /** null se il log non e' valido. */
 export function normLog(id, d) {

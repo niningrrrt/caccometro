@@ -4,6 +4,7 @@ import { FRAMES, EFFECTS, NAMES, BANNERS, DOTS, profileCard } from './effetti.js
 import { cleanLook, cleanEmoji, statusOf } from './logic.js';
 import { countFor, bestStreak } from './stats.js';
 import { avgVote, nVotes, dec } from './social.js';
+import { shelf, medalCard, openMedals } from './vetrina.js';
 import { pickImage, photoButtons, guarded } from './foto.js';
 
 export function statsOf(st, uid) {
@@ -13,7 +14,7 @@ export function statsOf(st, uid) {
 const roleOf = (st, uid) => [uid === st.group?.owner && 'Capo del gruppo', uid === st.group?.admin && 'Admin delle foto'].filter(Boolean).join(', ');
 /** Il profilo di chiunque, da un tocco sulla faccia. */
 export function openProfile(store, st, uid) {
-  const m = st.members[uid]; if (!m) return; const box = h('.pf-slot'), draw = banner => box.replaceChildren(profileCard(m, { banner, stats: statsOf(st, uid), role: roleOf(st, uid) })); draw('');
+  const m = st.members[uid]; if (!m) return; const box = h('.pf-slot'), draw = banner => box.replaceChildren(profileCard(m, { banner, stats: statsOf(st, uid), role: roleOf(st, uid), medals: shelf(m, () => openMedals(store, () => st, uid)) })); draw('');
   const s = sheet('Profilo', box); s.el.classList.add('pf-sheet'); if (m.look.banner === 'foto') store.loadBanner(uid).then(u => u && draw(u), () => {}); return s;
 }
 
@@ -29,10 +30,10 @@ export const SIZES = { photo: [256, 256, 32000], banner: [900, 360, 72000] };
 
 export function mount(root, { store }) {
   let st, drawn = '', banner = '';
-  const slot = h('.pf-slot'), chips = h('.seg.pf-seg', { role: 'group', 'aria-label': 'Cosa cambiare' }), panel = h('section.card.pf-panel'), save = h('button.btn.wide', { onclick: () => store_() }, 'Salva'), undo = h('button.btn.soft', { onclick: () => { memo = null; redraw(); } }, 'Annulla');
+  const slot = h('.pf-slot'), medals = h('section.card.med-card'), all = () => openMedals(store, () => st, st.uid), chips = h('.seg.pf-seg', { role: 'group', 'aria-label': 'Cosa cambiare' }), panel = h('section.card.pf-panel'), save = h('button.btn.wide', { onclick: () => store_() }, 'Salva'), undo = h('button.btn.soft', { onclick: () => { memo = null; redraw(); } }, 'Annulla');
   const bar = h('.pf-save', { hidden: true }, undo, save);
   const hush = h('button.switch', { role: 'switch', 'aria-label': 'Fatti sentire', onclick: () => busy(hush, async () => { const look = { ...st.members[st.uid].look, hush: !st.members[st.uid].look.hush }; await store.updateProfile({ look }); toast(look.hush ? 'Non ti segnalo più' : 'Ora ti fai sentire'); }) });
-  const page = h('.page.profile', null, h('header.top', null, h('.grow', null, h('h1', null, 'Profilo'), h('p', null, 'Così ti vedono gli amici'))), slot, chips, panel,
+  const page = h('.page.profile', null, h('header.top', null, h('.grow', null, h('h1', null, 'Profilo'), h('p', null, 'Così ti vedono gli amici'))), slot, medals, chips, panel,
     h('section.card.row', null, h('span.grow', null, h('b.pf-b', null, 'Fatti sentire'), h('span.small.muted', null, 'Ogni tanto il gruppo legge «Qualcosa bolle in pentola». Senza il tuo nome.')), hush), bar); root.append(page);
 
   const mine = () => st.members[st.uid];
@@ -40,7 +41,7 @@ export function mount(root, { store }) {
   const now = () => { const m = mine(), p = memo?.p ?? {}; return { ...m, ...p, look: { ...m.look, ...p.look } }; };
   const set = (p, full = true) => { memo ??= { uid: st.uid, p: {} }; const { look, ...rest } = p; Object.assign(memo.p, rest); if (look) memo.p.look = { ...memo.p.look, ...look }; preview(); if (full) drawPanel(); };
   const look = l => { vibrate(8); set({ look: l }); };
-  function preview() { const m = now(); slot.replaceChildren(profileCard({ ...m, name: m.name.trim() || 'Senza nome' }, { banner: memo?.banner || banner, stats: statsOf(st, st.uid), role: roleOf(st, st.uid) })); bar.hidden = !memo; }
+  function preview() { const m = now(); slot.replaceChildren(profileCard({ ...m, name: m.name.trim() || 'Senza nome' }, { banner: memo?.banner || banner, stats: statsOf(st, st.uid), role: roleOf(st, st.uid), medals: shelf(m, all) })); bar.hidden = !memo; }
   async function store_() {
     const m = mine(), p = memo.p, out = {}; for (const k of ['name', 'bio', 'color', 'photo']) if (p[k] !== undefined && p[k] !== m[k]) out[k] = p[k];
     if (p.look) { const l = cleanLook({ ...m.look, ...p.look }); if (JSON.stringify(l) !== JSON.stringify(m.look)) out.look = l; }
@@ -79,7 +80,7 @@ export function mount(root, { store }) {
     update(s) {
       const first = !st; st = s; if (memo && memo.uid !== s.uid) memo = null; const m = mine(); if (!m) return;
       hush.setAttribute('aria-checked', String(!m.look.hush));
-      const sig = JSON.stringify([m, statsOf(s, s.uid), roleOf(s, s.uid), !!statusOf(m)]); if (sig === drawn) return; drawn = sig;
+      const mc = h('div', null, medalCard(s, all)); if (mc.textContent !== medals.textContent) medals.replaceChildren(...mc.childNodes); const sig = JSON.stringify([m, statsOf(s, s.uid), roleOf(s, s.uid), !!statusOf(m)]); if (sig === drawn) return; drawn = sig;
       if (m.look.banner === 'foto') store.loadBanner(s.uid).then(u => { if (u && u !== banner) { banner = u; preview(); } }, () => {}); else banner = '';
       if (first || !memo) redraw(); else preview(); // con modifiche aperte il pannello non si tocca
     }, destroy() { page.remove(); },

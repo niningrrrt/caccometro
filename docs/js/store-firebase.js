@@ -7,7 +7,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.14.0/fireba
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, deleteUser } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit as max, onSnapshot, getDoc, getDocs, getDocFromServer, getDocsFromServer, getDocFromCache, getDocsFromCache, setDoc, updateDoc, writeBatch, runTransaction, waitForPendingWrites, increment, deleteField, arrayUnion, serverTimestamp, terminate, clearIndexedDbPersistence } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js';
 import { firebase } from './config.js';
-import { emptyState, mayVibe, packLook, withoutShot, cleanBanner, LOG_PAGE, POST_PAGE, postsFrom, packMore, openMore, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, errorCode, cleanName, nameKey, checkPassword, newCode, cleanCode, cleanEmoji, colorFrom, cleanProfile, cleanLog, patchLog, delta, okId, okGid, okYear, normYear, normMember, normGroup, normLog, heir } from './logic.js';
+import { emptyState, mayVibe, packMedals, mergeMedals, cleanMedals, packLook, withoutShot, cleanBanner, LOG_PAGE, POST_PAGE, postsFrom, packMore, openMore, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, errorCode, cleanName, nameKey, checkPassword, newCode, cleanCode, cleanEmoji, colorFrom, cleanProfile, cleanLog, patchLog, delta, okId, okGid, okYear, normYear, normMember, normGroup, normLog, heir } from './logic.js';
 import { mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, sealShot, openShot, vault } from './crypto.js';
 
 let app, auth, db, emit = () => {}, state = emptyState();
@@ -60,12 +60,12 @@ const until = (ok, ms = 10000) => new Promise(res => { const t = () => { if (ok(
 
 
 // --- Cifrati. Il primo pezzo di ogni posizione dice che campo e': un testo copiato altrove non si apre.
-const FIELDS = ['name', 'bio', 'photo', 'look'];
-const sealAs = (key, kind, ids, p) => Promise.all(FIELDS.filter(f => p[f] !== undefined).map(async f => [f, await (f === 'photo' ? sealPhoto : sealText)(key, f === 'look' ? packLook(p.look) : p[f], [`${kind}.${f}`, ...ids])])).then(Object.fromEntries);
+const FIELDS = ['name', 'bio', 'photo', 'look', 'medals'], PACK = { look: packLook, medals: packMedals };
+const sealAs = (key, kind, ids, p) => Promise.all(FIELDS.filter(f => p[f] !== undefined).map(async f => [f, await (f === 'photo' ? sealPhoto : sealText)(key, PACK[f] ? PACK[f](p[f]) : p[f], [`${kind}.${f}`, ...ids])])).then(Object.fromEntries);
 const openAs = (key, kind, ids, d) => Promise.all(FIELDS.map(async f => [f, await (f === 'photo' ? openPhoto : openText)(key, d?.[f], [`${kind}.${f}`, ...ids])])).then(Object.fromEntries);
-/** Campi del profilo pronti da scrivere: testi cifrati, numeri in chiaro. `look` vuoto si scrive solo quando serve a cancellare. */
+/** Campi del profilo pronti da scrivere: testi cifrati, numeri in chiaro. `look` e `medals` vuoti si scrivono solo quando serve a cancellare. */
 async function sealProfile(key, kind, ids, p, patch = false) {
-  const r = await sealAs(key, kind, ids, p); if (!patch && !r.look) delete r.look;
+  const r = await sealAs(key, kind, ids, p); if (!patch) for (const f in PACK) if (!r[f]) delete r[f];
   for (const f of ['color', 'goal']) if (p[f] !== undefined) r[f] = p[f];
   return r;
 }
@@ -86,7 +86,7 @@ async function openMe(d, { sure = true, key = custody } = {}) {
   const saved = {}; for (const y in d.saved || {}) if (/^2\d{3}$/.test(y)) saved[y] = normYear({ ...d.saved[y], uid: u, year: +y });
   return { ...profileOf(m), gid, secret: gid && /^[A-Z2-9]{8}$/.test(secret || '') ? secret : '', saved, past: Array.isArray(d.past) ? d.past.filter(okGid) : [], loaded: !!d.name, damaged: !!d.name && !p.name, renew };
 }
-const profileOf = m => ({ name: m.name, photo: m.photo, color: m.color, bio: m.bio, goal: m.goal, look: m.look });
+const profileOf = m => ({ name: m.name, photo: m.photo, color: m.color, bio: m.bio, goal: m.goal, look: m.look, medals: m.medals });
 const newMe = () => openMe({});
 /** Chiavi del gruppo: memoria, portachiavi del telefono, e solo alla fine il calcolo lungo. */
 async function ring(gid, secret) {
@@ -118,7 +118,7 @@ function publish() {
     if (!me.gid) s.members[u] = normMember(u, me);
     else {
       s.gid = me.gid; s.group = { ...normGroup(me.gid, {}), ...g.group, invite: me.secret ? me.gid + me.secret : '' };
-      s.members = { ...g.members, [u]: normMember(u, { ...g.members?.[u], ...profileOf(me) }) };
+      s.members = { ...g.members, [u]: normMember(u, { ...g.members?.[u], ...profileOf(me), medals: mergeMedals(me.medals, g.members?.[u]?.medals) }) };
       for (const id in g.years) { const y = g.years[id]; if (s.members[y.uid] && y.total > 0) s.years[id] = y; }
       s.vibes = (g.vibes || []).filter(v => s.members[v.uid]);
       s.logs = (g.logs || []).filter(l => s.members[l.uid]); s.posts = (g.posts || []).filter(l => s.members[l.uid]);
@@ -159,7 +159,7 @@ function attach(gid) {
   on(collection(db, 'groups', gid, 'members'), { includeMetadataChanges: true }, async s => {
     const all = await Promise.all(s.docs.filter(d => okId(d.id)).map(async x => {
       const d = x.data({ serverTimestamps: 'estimate' }), at = f => [`membro.${f}`, gid, x.id];
-      return [x.id, normMember(x.id, { ...d, name: await clear(c, d.name, at('name'), 'Membro'), bio: await clear(c, d.bio, at('bio')), photo: await clear(c, d.photo, at('photo'), '', openPhoto), look: await clear(c, d.look, at('look')) })];
+      return [x.id, normMember(x.id, { ...d, name: await clear(c, d.name, at('name'), 'Membro'), bio: await clear(c, d.bio, at('bio')), photo: await clear(c, d.photo, at('photo'), '', openPhoto), look: await clear(c, d.look, at('look')), medals: await clear(c, d.medals, at('medals')) })];
     }));
     return () => { c.sure = !s.metadata.fromCache && !s.metadata.hasPendingWrites; c.members = Object.fromEntries(all); };
   });
@@ -410,8 +410,8 @@ export const store = {
     checkPassword(next); if (busy) fail('Un attimo, sto ancora finendo');
     const [u, oldKey] = await reauth(old, 'La vecchia password è sbagliata'), k = await passwordKeys(u.email, next);
     await quiet(async () => {
-      const now = await openMe((await getDocFromServer(rUser())).data(), { key: oldKey }), { name, bio, photo, secret, look } = await sealMe(now, k.custody);
-      await within(updateDoc(rUser(), { next: { name, bio, photo, secret, ...(look ? { look } : {}) } }), 20000);
+      const now = await openMe((await getDocFromServer(rUser())).data(), { key: oldKey }), { name, bio, photo, secret, look, medals } = await sealMe(now, k.custody);
+      await within(updateDoc(rUser(), { next: { name, bio, photo, secret, ...(look ? { look } : {}), ...(medals ? { medals } : {}) } }), 20000);
       try { await updatePassword(u, k.access); }
       catch (e) { if (codeOf(e) !== 'auth/network-request-failed') updateDoc(rUser(), { next: deleteField() }).catch(() => {}); throw e; } // se e' caduta la rete non si sa se e' cambiata: si tengono entrambe
       custody = k.custody; await vault.put('c|' + u.email, custody); me = now;
@@ -560,6 +560,26 @@ export const store = {
         else if (had && p.look && p.look.banner !== 'foto') b.delete(rBanner(gid));
       } else fail('Manca la chiave del gruppo: esci dal gruppo e rientra con il codice completo'); }
       send(b.commit());
+    });
+  },
+  /** I miei racconti di sempre, per gli achievement. Dal server una volta al mese per telefono (una lettura a registrazione), poi dalla copia locale. */
+  async loadMine() {
+    const gid = needGroup(), c = g ?? fail('Un attimo, il gruppo si sta caricando'), u = uid(), flag = `storia|${gid}|${u}`; await c.ready;
+    const q = query(cLogs(gid), where('k', '>=', `${u}_`), where('k', '<', `${u}_9999999999999`), orderBy('k', 'desc'), max(3000)); let n = -1, t = 0, docs = null;
+    try { const v = (localStorage[flag] || '').split('|').map(Number); if (Date.now() - v[1] < 2592e6) [n, t] = v; } catch {}
+    if (n >= 0) { docs = (await getDocsFromCache(q).catch(() => null))?.docs; if (docs && docs.length < n - 5) docs = null; } // qualcuna tolta e' normale, tante in meno = copia svuotata
+    if (!docs) { docs = (await ask(within(getDocsFromServer(q), 30000))).docs; t = Date.now(); }
+    try { localStorage[flag] = `${docs.length}|${t}`; } catch {}
+    return (await Promise.all(docs.filter(d => d.data().p).map(d => readLog(c, d)))).filter(Boolean);
+  },
+  /** Achievement presi e vetrina, nel mio documento e in quello del gruppo. Silenzioso: false se non si puo' ancora scrivere. Non si aspetta la rete. */
+  async saveMedals(m) {
+    const u = uid(), c = g; if (!u || !me?.loaded || busy || !c || c.gid !== me.gid || !c.members?.[u]) return false;
+    return inLine(async () => {
+      await c.ready; if (!c.keys || busy || g !== c) return false;
+      const medals = { ...mergeMedals(m, mergeMedals(me.medals, c.members?.[u]?.medals)), pin: cleanMedals(m).pin }, b = writeBatch(db);
+      b.update(rUser(), await sealAs(custody, 'mio', [u], { medals })); b.update(rMember(c.gid), await sealAs(c.keys.key, 'membro', [c.gid, u], { medals }));
+      me = { ...me, medals }; flying++; b.commit().catch(e => console.warn('Achievement', errorCode(e))).finally(() => { flying = Math.max(0, flying - 1); publish(); }); publish(); return true;
     });
   },
   /** La foto del banner di qualcuno, o null. Si legge solo aprendo un profilo; poi vale la copia locale finche' non la cambia. */

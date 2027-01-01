@@ -1,7 +1,7 @@
 // Magazzino di prova: tutto in localStorage, niente rete.
 // ?demo        -> gia' entrato come "Ale" (password demo123), gruppo finto, invito TRPPA234PRVA5678
 // ?demo=nuovo  -> da zero a ogni caricamento, solo in memoria; per provare "entra con codice" usa TRPPA234PRVA5678
-import { emptyState, cleanLook, withoutShot, cleanBanner, LOG_PAGE, POST_PAGE, postsFrom, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, cleanName, nameKey, checkPassword, cleanEmoji, newCode, cleanCode, colorFrom, cleanProfile, cleanLog, patchLog, delta, addDelta, normYear, normMember, normLog, heir } from './logic.js';
+import { emptyState, mergeMedals, cleanMedals, cleanLook, withoutShot, cleanBanner, LOG_PAGE, POST_PAGE, postsFrom, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, cleanName, nameKey, checkPassword, cleanEmoji, newCode, cleanCode, colorFrom, cleanProfile, cleanLog, patchLog, delta, addDelta, normYear, normMember, normLog, heir } from './logic.js';
 
 const KEY = 'demo.db', DAY = 864e5, CODE = 'TRPPA234', SECRET = 'PRVA5678';
 const fresh = new URLSearchParams(location.search).get('demo') === 'nuovo';
@@ -11,9 +11,9 @@ const pretend = k => { const g = db.groups[db.users[db.me]?.gid], who = g && Obj
 // --- Dati finti (sempre gli stessi: generatore a seme fisso per giorno e persona)
 const PEOPLE = [
   { uid: 'io', name: 'Ale', color: 262, bio: 'Costanza prima di tutto', goal: 9, rate: 1.25, home: .6, look: { banner: 'viola' } },
-  { uid: 'marta', name: 'Marta', color: 330, bio: 'Puntuale come un treno svizzero', goal: 7, rate: 1.05, home: .85, look: { frame: 'arcobaleno', fx: 'coriandoli', banner: 'tramonto', name: 'sfumato', dot: 1, se: '🚽', st: 'In riunione' } },
-  { uid: 'tommi', name: 'Tommaso', color: 25, bio: 'Detentore del record di durata', goal: 12, rate: 1.55, home: .5, look: { frame: 'fuoco', fx: 'gas', banner: 'notte', name: 'oro', dot: 2, se: '🌯', st: 'Conseguenze del kebab' } },
-  { uid: 'giulia', name: 'Giulia', color: 165, bio: 'Fibre, acqua e pazienza', goal: 8, rate: 1.15, home: .75, look: { frame: 'mosche', banner: 'piastrelle', dot: 3, st: 'Non disturbare prima delle 9' } },
+  { uid: 'marta', name: 'Marta', color: 330, bio: 'Puntuale come un treno svizzero', goal: 7, rate: 1.05, home: .85, medals: 'battesimo motore settegiorni primapagina scatto museo corona lode', look: { frame: 'arcobaleno', fx: 'coriandoli', banner: 'tramonto', name: 'sfumato', dot: 1, se: '🚽', st: 'In riunione' } },
+  { uid: 'tommi', name: 'Tommaso', color: 25, bio: 'Detentore del record di durata', goal: 12, rate: 1.55, home: .5, medals: 'supersmerdato battesimo dieci fabbrica apocalisse notte poopbro podio pieta scatto paparazzo', look: { frame: 'fuoco', fx: 'gas', banner: 'notte', name: 'oro', dot: 2, se: '🌯', st: 'Conseguenze del kebab' } },
+  { uid: 'giulia', name: 'Giulia', color: 165, bio: 'Fibre, acqua e pazienza', goal: 8, rate: 1.15, home: .75, medals: 'battesimo gallo chirurgo critico giuria', look: { frame: 'mosche', banner: 'piastrelle', dot: 3, st: 'Non disturbare prima delle 9' } },
   { uid: 'pietro', name: 'Pietro', color: 95, bio: 'Solo a casa mia, grazie', goal: 0, rate: .8, home: .96 },
 ];
 const COMMENTS = ['Un capolavoro, peccato non poterlo esporre', 'Veloce e indolore', 'Ho finito tutti i video da guardare', 'Carta quasi finita, momento di tensione', 'Merito del kebab di ieri', 'Il caffè ha fatto il suo dovere', 'Mi sento un chilo in meno', 'Gambe addormentate', 'Tempismo perfetto, come sempre', 'Nuovo record personale', 'Poteva andare peggio', 'La pausa migliore della giornata', 'Esperienza da dimenticare', 'Le lenticchie non perdonano', 'Silenzio, concentrazione, risultato', 'Ho risolto un problema di fisica nel frattempo', 'Qualcuno ha bussato tre volte', 'Dieci minuti di pace', 'Oggi niente da segnalare', 'Troppa pizza, zero rimpianti', 'Sveglia naturale', 'Da raccontare ai nipoti', 'Mi hanno dato per disperso', 'Standard elevatissimo', 'Ci rivediamo domani'];
@@ -63,10 +63,10 @@ function fillDays(g, from, people) {
   g.filled = today; sortLogs(g);
 }
 function seed() {
-  const start = midnight(-243), d = { v: 4, shots: {}, me: fresh ? null : 'io', users: {}, groups: {} };
+  const start = midnight(-243), d = { v: 5, shots: {}, me: fresh ? null : 'io', users: {}, groups: {} };
   const people = fresh ? PEOPLE.slice(1) : PEOPLE, g = d.groups[CODE] = { secret: SECRET, info: { name: 'I Regolari', owner: people[0].uid, createdAt: start.getTime(), banned: [], locked: false, admin: '' }, members: {}, years: {}, logs: [] };
   people.forEach((p, i) => {
-    const prof = { name: p.name, photo: '', color: p.color, bio: p.bio, goal: p.goal, look: cleanLook(p.look) };
+    const prof = { name: p.name, photo: '', color: p.color, bio: p.bio, goal: p.goal, look: cleanLook(p.look), medals: cleanMedals(p.medals && { got: Object.fromEntries(p.medals.split(' ').map((k, j) => [k, dayNo(midnight(-9 * j - 2))])) }) };
     d.users[p.uid] = { ...prof, key: nameKey(p.name), pass: hash('demo123'), gid: CODE, saved: {} };
     g.members[p.uid] = { ...prof, joinedAt: start.getTime() + i * 36e5 };
   });
@@ -77,7 +77,7 @@ function load() {
   if (fresh) return seed();
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d?.v === 4 && d.users && d.groups && (!d.me || d.users[d.me])) {
+    if (d?.v === 5 && d.users && d.groups && (!d.me || d.users[d.me])) {
       const g = d.groups[CODE], today = dayNo(new Date());
       if (g?.filled < today) fillDays(g, g.filled + 1, PEOPLE.filter(p => p.uid !== 'io' && g.members[p.uid]));
       return d;
@@ -96,7 +96,7 @@ function put(g, log) { g.logs.push(log); bump(g, log.uid, delta(null, log)); }
 const user = () => db.users[db.me] ?? fail('Prima devi entrare');
 const group = () => db.groups[user().gid] ?? fail('Prima entra in un gruppo');
 const fail = m => { throw new Error(m); };
-const profileOf = u => ({ name: u.name, photo: u.photo, color: u.color, bio: u.bio, goal: u.goal, look: u.look });
+const profileOf = u => ({ name: u.name, photo: u.photo, color: u.color, bio: u.bio, goal: u.goal, look: u.look, medals: u.medals });
 const check = (u, p) => { if (!u || u.pass !== hash(p)) fail('Nome o password sbagliati'); };
 const byKey = k => Object.entries(db.users).find(([, u]) => u.key === k);
 function ownLog(id) { const g = group(), l = g.logs.find(x => x.id === id); if (!l) fail('Questa cacca non esiste più'); if (l.uid !== db.me) fail('Puoi cambiare solo le tue'); return [g, l]; }
@@ -204,6 +204,8 @@ export const store = {
   async loadShot(id) { await new Promise(r => setTimeout(r, 250)); const l = anyLog(id); return !l.photo || (l.hide && l.uid !== db.me && !canHide(group().info, db.me, l)) ? null : db.shots[id] ?? drawShot(id); },
   loadPosts({ before = Infinity, limit = 20 } = {}) { return posts(group()).filter(l => l.p < before).slice(0, limit).map(l => normLog(l.id, l)); },
   loadYear(year) { return posts(group()).filter(l => localDate(l).getUTCFullYear() === year).map(l => normLog(l.id, l)); },
+  loadMine() { return posts(group()).filter(l => l.uid === db.me).map(l => normLog(l.id, l)); },
+  saveMedals(m) { const u = user(), g = db.groups[u.gid]; u.medals = { ...mergeMedals(m, u.medals), pin: cleanMedals(m).pin }; if (g) g.members[db.me].medals = u.medals; save(); return true; },
   loadBanner(uid) { return db.shots['b|' + uid] ?? null; },
   vibe() { return false; },
   updateProfile(patch) { const u = user(), p = cleanProfile(patch), shot = cleanBanner(patch.banner); if (shot) { db.shots['b|' + db.me] = shot; p.look = { ...(p.look ?? u.look), banner: 'foto', bt: Date.now() }; } else if (p.look && p.look.banner !== 'foto') delete db.shots['b|' + db.me];

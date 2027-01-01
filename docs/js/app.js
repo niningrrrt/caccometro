@@ -7,6 +7,7 @@ import { openGroup } from './gruppo.js';
 import { newsroom } from './novita.js';
 import * as profilo from './profilo.js';
 import { pulse } from './vivi.js';
+import { watcher, openMedals } from './vetrina.js';
 import { openPost } from './post.js';
 import { takeDraft, lostPhoto, shrink, decode, cover } from './foto.js';
 
@@ -17,7 +18,7 @@ const VIEWS = { conta: home, bacheca, profilo, ingresso }, scrolls = {};
 const tabBtn = (id, ic, t, fn) => h('button', { type: 'button', 'data-tab': id, onclick: fn }, icon(ic, 25), h('span', null, t));
 const news = newsroom(id => { show('bacheca'); requestAnimationFrame(() => view.jump?.(id)); });
 const nav = h('nav.tabs', { 'aria-label': 'Pagine', hidden: true }, h('div', null, tabBtn('conta', 'plus', 'Conta', () => show('conta')), tabBtn('bacheca', 'feed', 'Bacheca', () => show('bacheca')), tabBtn('gruppo', 'users', 'Gruppo', () => { group = openGroup(store, () => state); }), tabBtn('profilo', 'user', 'Profilo', () => show('profilo'))));
-let live = null, resumed = false;
+let live = null, medals = null, resumed = false;
 /** Il telefono ha chiuso l'app mentre si scattava: si riapre il racconto (o il profilo) con quello che c'era e la foto appena fatta. */
 async function resume() {
   const d = takeDraft(state.uid), lost = lostPhoto(); if (!d) return; let photo = '';
@@ -48,7 +49,7 @@ function render() {
     kind = next; view = VIEWS[inside ? tab : 'ingresso'].mount(main, { store, refresh: render });
     nav.hidden = !inside; for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
   }
-  if (inside) { news.update(state); live.update(state); }
+  if (inside) { news.update(state); live.update(state); medals.update(state); }
   view.update(state);
   const top = main.querySelector('.top'); if (inside && top && news.bell.parentNode !== top) top.append(news.bell);
   if (group?.open) group.draw();
@@ -70,7 +71,7 @@ async function start() {
     console.error(e);
     return app.replaceChildren(h('.boot', null, poop(64), h('p', null, 'Non riesco ad avviarmi. Controlla la rete.'), h('button.btn', { onclick: () => location.reload() }, 'Riprova')));
   }
-  live = pulse(store); app.replaceChildren(status, main, nav, live.box);
+  live = pulse(store); medals = watcher(store, () => openMedals(store, () => state, state.uid)); app.replaceChildren(status, main, nav, live.box);
   store.subscribe(onState);
 }
 start();

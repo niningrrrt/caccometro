@@ -9,7 +9,7 @@ export const firebase = {
   appId: "1:770073490634:web:37fe3e7c7d3f51ad40f033"
 };
 
-export const VERSION = '4.1';
+export const VERSION = '4.2';
 
 // Indirizzi ricavati da dove gira il sito (cartella docs/), cosi' valgono ovunque.
 export const SITE_URL = new URL('../', import.meta.url).href;

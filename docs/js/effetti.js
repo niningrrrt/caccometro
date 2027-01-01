@@ -23,11 +23,11 @@ function fancyName(m) {
   const n = m.look.name; if (n !== 'onda') return h('h2.pf-name', { class: n && 'n-' + n }, m.name);
   return h('h2.pf-name.n-onda', { 'aria-label': m.name }, [...m.name].map((c, i) => h('span', { 'aria-hidden': 'true', style: { '--i': i } }, c === ' ' ? '\u00a0' : c)));
 }
-/** La scheda. banner = data URL della foto, se c'e'; stats = [[numero, etichetta]]. */
-export function profileCard(m, { banner = '', stats = [], role = '' } = {}) {
+/** La scheda. banner = data URL della foto, se c'e'; stats = [[numero, etichetta]]; medals = la vetrina gia' pronta. */
+export function profileCard(m, { banner = '', stats = [], role = '', medals = null } = {}) {
   const s = statusOf(m), l = m.look;
   return h('article.pf', { style: { '--ah': m.color } }, h('.pf-banner', { class: 'b-' + (l.banner === 'foto' ? 'foto' : l.banner || 'colore') }, banner && l.banner === 'foto' && h('img', { src: banner, alt: '' })), l.fx && bits(l.fx),
     h('.pf-body', null, h('.pf-head', null, avatar(m, 92, { live: true }), s && h('.pf-cloud', null, s.emoji && h('span.pf-emo', null, s.emoji), s.text && h('span', null, s.text))),
       fancyName(m), (role || l.dot > 0) && h('p.pf-role', null, l.dot > 0 && h('i.dot-s', { class: 'd' + l.dot }), [l.dot > 0 && DOTS[l.dot], role].filter(Boolean).join(', ')),
-      m.bio && h('p.pf-bio', null, m.bio), stats.length > 0 && h('ul.pf-stats', null, stats.map(([n, t]) => h('li', null, h('b.num', null, n), t)))));
+      m.bio && h('p.pf-bio', null, m.bio), stats.length > 0 && h('ul.pf-stats', null, stats.map(([n, t]) => h('li', null, h('b.num', null, n), t))), medals));
 }

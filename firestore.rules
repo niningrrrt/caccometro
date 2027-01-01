@@ -21,7 +21,7 @@ service cloud.firestore {
     function intOk(n, lo, hi) { return n is int && n >= lo && n <= hi; }
     function profileOk(d) {
       return sealedOk(d.name, 220) && d.name != '' && photoOk(d.photo) && sealedOk(d.bio, 730)
-        && intOk(d.color, 0, 360) && intOk(d.goal, 0, 100) && sealedOk(d.get('look', ''), 1500);
+        && intOk(d.color, 0, 360) && intOk(d.goal, 0, 100) && sealedOk(d.get('look', ''), 1500) && sealedOk(d.get('medals', ''), 3600);
     }
 
     // --- Dati privati di ognuno
@@ -29,15 +29,16 @@ service cloud.firestore {
       allow get, delete: if signed() && me() == uid;
       allow create, update: if signed() && me() == uid && userOk(request.resource.data);
       function userOk(d) {
-        return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'gid', 'secret', 'saved', 'past', 'next', 'look'])
+        return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'gid', 'secret', 'saved', 'past', 'next', 'look', 'medals'])
           && profileOk(d) && sealedOk(d.secret, 130) && (d.gid == null || textOk(d.gid, 8))
           && d.saved is map && d.saved.size() <= 50 && d.past is list && d.past.size() <= 200
           && (!('next' in d) || nextOk(d.next));
       }
       // Copia cifrata con la password nuova, solo mentre la si cambia.
       function nextOk(n) {
-        return n is map && n.keys().hasOnly(['name', 'photo', 'bio', 'secret', 'look'])
-          && sealedOk(n.name, 220) && photoOk(n.photo) && sealedOk(n.bio, 730) && sealedOk(n.secret, 130) && sealedOk(n.get('look', ''), 1500);
+        return n is map && n.keys().hasOnly(['name', 'photo', 'bio', 'secret', 'look', 'medals'])
+          && sealedOk(n.name, 220) && photoOk(n.photo) && sealedOk(n.bio, 730) && sealedOk(n.secret, 130) && sealedOk(n.get('look', ''), 1500)
+          && sealedOk(n.get('medals', ''), 3600);
       }
     }
 
@@ -71,7 +72,7 @@ service cloud.firestore {
 
       match /members/{uid} {
         function memberOk(d) {
-          return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'joinedAt', 'proof', 'look']) && profileOk(d);
+          return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'joinedAt', 'proof', 'look', 'medals']) && profileOk(d);
         }
         // Entra solo chi dimostra di conoscere il segreto, se il gruppo e' aperto e non e' stato escluso.
         function mayEnter() {
@@ -82,7 +83,7 @@ service cloud.firestore {
         allow list: if isMember(gid);
         // joinedAt lo mette il server: l'anzianita' decide chi eredita il gruppo.
         allow create: if signed() && me() == uid && memberOk(request.resource.data) && request.resource.data.joinedAt == request.time && mayEnter();
-        allow update: if signed() && me() == uid && memberOk(request.resource.data) && changed().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'look']);
+        allow update: if signed() && me() == uid && memberOk(request.resource.data) && changed().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'look', 'medals']);
         allow delete: if signed() && (me() == uid || get(groupPath(gid)).data.owner == me());
       }
 

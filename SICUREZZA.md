@@ -1,7 +1,7 @@
 # Sicurezza: cosa protegge Caccometro e cosa no
 
 ## In breve
-- Nomi, foto, banner, descrizione, status, aspetto del profilo, racconti, tag, potenza, consistenza, "con chi" e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.
+- Nomi, foto, banner, descrizione, status, aspetto del profilo, achievement presi, racconti, tag, potenza, consistenza, "con chi" e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.
 - Firebase non riceve mai la tua password, né la chiave del gruppo.
 - I numeri invece **restano leggibili** per chi gestisce il database: vedi sotto.
 
@@ -50,7 +50,7 @@ L'app inoltre ricontrolla tutto ciò che arriva: tipi, limiti, foto solo JPEG, i
 - Chi controlla il sito (account GitHub) o il progetto (account Google) può cambiare codice e regole: lì serve la **verifica in due passaggi**.
 - Un telefono sbloccato in mano ad altri mostra tutto. Le chiavi non si possono esportare, ma l'app aperta le usa.
 - Scritture a raffica: senza server non si possono fermare. Chi si crea un account può consumare la quota gratuita del giorno; non legge niente e non costa soldi, ma l'app si ferma fino al giorno dopo.
-- Un membro può gonfiare i **propri** numeri.
+- Un membro può gonfiare i **propri** numeri, e quindi anche i propri achievement: li calcola il suo telefono.
 - Password dimenticata = account perso: nessuno può recuperarla.
 - "Elimina account" toglie profilo, racconti, foto e contatori. Restano voti e reazioni lasciati ai racconti di altri e l'identificativo casuale nell'elenco esclusi.
 
