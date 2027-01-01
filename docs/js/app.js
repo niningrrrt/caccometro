@@ -1,18 +1,21 @@
-// Avvio: ingresso se manca account o gruppo, altrimenti le due pagine (Conta e Bacheca) con la barra in basso.
+// Avvio: ingresso se manca account o gruppo, altrimenti le tre pagine (Conta, Bacheca, Profilo) con la barra in basso.
 import { h, icon, poop, toast, applyTheme, closeTopSheet } from './ui.js';
 import * as home from './home.js';
 import * as bacheca from './bacheca.js';
 import * as ingresso from './ingresso.js';
 import { openGroup } from './gruppo.js';
 import { newsroom } from './novita.js';
+import * as profilo from './profilo.js';
+import { pulse } from './vivi.js';
 
 applyTheme();
 const app = document.getElementById('app'), status = h('.status', { hidden: true, role: 'status' }), main = h('main');
 let store, state, view = null, kind = '', tab = 'conta', group = null;
-const VIEWS = { conta: home, bacheca, ingresso }, scrolls = {};
+const VIEWS = { conta: home, bacheca, profilo, ingresso }, scrolls = {};
 const tabBtn = (id, ic, t, fn) => h('button', { type: 'button', 'data-tab': id, onclick: fn }, icon(ic, 25), h('span', null, t));
 const news = newsroom(id => { show('bacheca'); requestAnimationFrame(() => view.jump?.(id)); });
-const nav = h('nav.tabs', { 'aria-label': 'Pagine', hidden: true }, h('div', null, tabBtn('conta', 'plus', 'Conta', () => show('conta')), tabBtn('bacheca', 'feed', 'Bacheca', () => show('bacheca')), tabBtn('gruppo', 'users', 'Gruppo', () => { group = openGroup(store, () => state); })));
+const nav = h('nav.tabs', { 'aria-label': 'Pagine', hidden: true }, h('div', null, tabBtn('conta', 'plus', 'Conta', () => show('conta')), tabBtn('bacheca', 'feed', 'Bacheca', () => show('bacheca')), tabBtn('gruppo', 'users', 'Gruppo', () => { group = openGroup(store, () => state); }), tabBtn('profilo', 'user', 'Profilo', () => show('profilo'))));
+let live = null;
 function show(t) { if (t === tab) return scrollTo({ top: 0, behavior: 'smooth' }); scrolls[tab] = scrollY; tab = t; render(); scrollTo(0, scrolls[t] || 0); }
 /** Tasto indietro di Android: prima chiude i fogli, poi dalla bacheca torna al contatore. */
 window.tronoBack = () => closeTopSheet() || (!nav.hidden && tab !== 'conta' && (show('conta'), true));
@@ -35,7 +38,7 @@ function render() {
     kind = next; view = VIEWS[inside ? tab : 'ingresso'].mount(main, { store, refresh: render });
     nav.hidden = !inside; for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
   }
-  if (inside) news.update(state);
+  if (inside) { news.update(state); live.update(state); }
   view.update(state);
   const top = main.querySelector('.top'); if (inside && top && news.bell.parentNode !== top) top.append(news.bell);
   if (group?.open) group.draw();
@@ -56,7 +59,7 @@ async function start() {
     console.error(e);
     return app.replaceChildren(h('.boot', null, poop(64), h('p', null, 'Non riesco ad avviarmi. Controlla la rete.'), h('button.btn', { onclick: () => location.reload() }, 'Riprova')));
   }
-  app.replaceChildren(status, main, nav);
+  live = pulse(store); app.replaceChildren(status, main, nav, live.box);
   store.subscribe(onState);
 }
 start();

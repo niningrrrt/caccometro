@@ -24,6 +24,7 @@ const ICONS = {
   copy: '<path d="M9 9h10v10H9zM15 9V5H5v10h4"/>', check: '<path d="m5.5 12.5 4.3 4.3 8.7-9.3"/>', next: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
   download: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.500h14"/>', exit: '<path d="M13 5H5v14h8M10 12h10m0 0-3.5-3.500M20 12l-3.5 3.5"/>',
   trash: '<path d="M5 7h14M9.5 7V4.500h5V7M7 7l.8 12.500h8.400L17 7"/>', users: '<circle cx="9" cy="8.5" r="3.3"/><path d="M3 19c.5-3.5 2.8-5 6-5s5.5 1.5 6 5M15.5 5.500a3.3 3.3 0 0 1 0 6M17.5 14.300c2 .7 3.2 2.2 3.5 4.7"/>',
+  user: '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.5 20c.6-4 3.500-6 7.500-6s6.900 2 7.500 6"/>',
   plus: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8.500v7M8.5 12h7"/>',
   camera: '<path d="M4 8.500h3.200L9 6h6l1.800 2.500H20V19H4z"/><circle cx="12" cy="13.3" r="3.4"/>', bell: '<path d="M6.5 16.500v-5.500a5.5 5.5 0 0 1 11 0v5.500l1.500 1.500H5zM10 20.500h4"/>', dots: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/>',
   feed: '<rect x="4" y="4.5" width="16" height="6.500" rx="2"/><rect x="4" y="13.5" width="16" height="6.500" rx="2"/>', crown: '<path d="M4.5 17.500 3.5 7.500l5 4L12 5l3.5 6.500 5-4-1 10zM5 20.500h14"/>', eyeoff: '<path d="M4 4l16 16M9.5 6.300A9 9 0 0 1 12 6c5 0 8 4 9 6a14 14 0 0 1-2.700 3.500M6.3 8A14 14 0 0 0 3 12c1 2 4 6 9 6a9 9 0 0 0 3.700-.8"/>',
@@ -37,7 +38,12 @@ export const icon = (n, size = 24) => fromSvg(`<svg xmlns="${SVG}" width="${size
 export const GLYPH = '<path d="M34 3c10 3.5 14 10 11.5 16.5-1.2 3.6-4 6-7.7 6H25c-8.5 0-9.5-11.5-1.3-13.2C30 11 34.5 9 34 3z"/><rect x="11" y="27.5" width="42" height="14.5" rx="7.25"/><rect x="4" y="44" width="56" height="15.5" rx="7.75"/>';
 export const poop = (size = 48) => fromSvg(`<svg xmlns="${SVG}" width="${size}" height="${size}" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">${GLYPH}</svg>`);
 
-export const avatar = (m, size = 40) => h('span.avatar', { style: { width: size + 'px', height: size + 'px', 'font-size': size * .4 + 'px', '--ah': m?.color ?? 300 }, 'aria-hidden': 'true' }, (m?.name || '?').trim().slice(0, 1).toUpperCase());
+/** Faccia: foto o iniziale, cornice e pallino. Si muove solo con live: in elenco restano ferme, per non pesare. */
+export function avatar(m, size = 40, { live = false } = {}) {
+  const l = m?.look ?? {};
+  return h('span.avatar', { class: live ? 'live' : '', style: { width: size + 'px', height: size + 'px', 'font-size': size * .4 + 'px', '--ah': m?.color ?? 300, '--s': size + 'px' }, 'aria-hidden': 'true' }, m?.photo ? h('img', { src: m.photo, alt: '' }) : [...(m?.name || '?').trim()][0]?.toUpperCase(),
+    l.frame && h('i.fr', { class: 'fr-' + l.frame }, l.frame === 'corona' && icon('crown', size * .5), l.frame === 'mosche' && [h('b'), h('b')]), l.dot > 0 && h('i.dot-s', { class: 'd' + l.dot }));
+}
 /** Foglio dal basso. Torna {close, body}. Si chiude con X, sfondo, tasto indietro. */
 export function sheet(title, content, { onClose } = {}) {
   const body = h('.sheet-body', null, content);

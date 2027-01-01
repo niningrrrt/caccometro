@@ -2,6 +2,8 @@
 import { h, icon, avatar, sheet, confirmSheet, toast, share, busy, isDark, setDark } from './ui.js';
 import { installCard, copyText } from './installa.js';
 import { SITE_URL, VERSION } from './config.js';
+import { faceSig, statusLine } from './effetti.js';
+import { openProfile } from './profilo.js';
 import { bwYears, openBwrapped } from './bwrapped.js';
 
 const text = g => `Entra nel mio gruppo su Caccometro: ${SITE_URL}scarica.html#invito/${g.invite}\nCodice: ${g.invite}`;
@@ -28,12 +30,12 @@ export function openGroup(store, getState) {
   function draw() {
     const st = getState(), g = st.group, demo = store.mode === 'demo'; if (!g || !s.el.isConnected) return;
     const list = Object.values(st.members).sort((a, b) => (b.uid === g.owner) - (a.uid === g.owner) || a.name.localeCompare(b.name, 'it')), boss = g.owner === st.uid;
-    const now = JSON.stringify([g, list.map(m => [m.uid, m.name, m.color]), isDark()]); if (now === sig) return; sig = now;
+    const now = JSON.stringify([g, list.map(m => [m.uid, faceSig(m)]), isDark()]); if (now === sig) return; sig = now;
     const line = (ic, t, fn, red) => { const b = h('button.line-btn', { class: red ? 'red' : '', onclick: () => fn(b) }, icon(ic, 21), t); return b; };
     const judge = h('select.pick', { 'aria-label': 'Admin delle foto', onchange: async () => { judge.disabled = true; try { await store.setAdmin(judge.value); toast(judge.value ? `${st.members[judge.value].name} ora controlla le foto` : 'Le foto le controlli tu'); } catch (e) { toast(e.message); } judge.disabled = false; } }, h('option', { value: '' }, 'Io, il capo'), list.filter(m => m.uid !== st.uid).map(m => h('option', { value: m.uid }, m.name))); judge.value = g.admin === st.uid ? '' : g.admin;
     const lock = h('button.switch', { role: 'switch', 'aria-checked': String(!!g.locked), 'aria-label': 'Chiudi il gruppo', onclick: () => busy(lock, async () => { await store.setLocked(!g.locked); toast(g.locked ? 'Gruppo aperto' : 'Gruppo chiuso: non entra più nessuno'); }) });
     body.replaceChildren(...[codeBox(g, demo),
-      h('ul.people', null, list.map(m => { const x = boss && m.uid !== st.uid && h('button.icon-btn.muted', { 'aria-label': 'Togli ' + m.name, onclick: () => removeMember(m, x) }, icon('close', 19)); return h('li', null, avatar(m, 38), h('b.grow', { style: { 'font-weight': 500 } }, m.name, m.uid === st.uid && ' (tu)'), (m.uid === g.owner || m.uid === g.admin) && h('span.small.muted', null, [m.uid === g.owner && 'Capo', m.uid === g.admin && 'Admin'].filter(Boolean).join(', ')), x); })),
+      h('ul.people', null, list.map(m => { const x = boss && m.uid !== st.uid && h('button.icon-btn.muted', { 'aria-label': 'Togli ' + m.name, onclick: () => removeMember(m, x) }, icon('close', 19)); return h('li', null, h('button.who.grow', { 'aria-label': `Profilo di ${m.name}`, onclick: () => openProfile(store, getState(), m.uid) }, avatar(m, 38), h('span.grow', null, h('b', { style: { 'font-weight': 500 } }, m.name, m.uid === st.uid && ' (tu)'), statusLine(m, 'small'))), (m.uid === g.owner || m.uid === g.admin) && h('span.small.muted', null, [m.uid === g.owner && 'Capo', m.uid === g.admin && 'Admin'].filter(Boolean).join(', ')), x); })),
       boss && h('.row', null, h('span.grow', null, 'Admin delle foto', h('span.small.muted', { style: { display: 'block' } }, 'Dice se le cacche sono vere o false')), judge),
       boss && h('.row', null, h('span.grow', null, 'Chiudi il gruppo', h('span.small.muted', { style: { display: 'block' } }, 'Accendilo quando siete tutti dentro')), lock),
       h('.seg', { role: 'group', 'aria-label': 'Aspetto' }, [[false, 'sun', 'Chiaro'], [true, 'moon', 'Scuro']].map(([v, ic, t]) => h('button', { 'aria-pressed': String(isDark() === v), onclick: () => { setDark(v); draw(); } }, icon(ic, 20), t))),

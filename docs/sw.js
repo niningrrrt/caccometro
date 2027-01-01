@@ -1,10 +1,10 @@
 // Cambia VERSIONE a ogni pubblicazione che deve buttare la cache vecchia.
-const VERSIONE = 'trono-5';
+const VERSIONE = 'trono-6';
 const LIBRERIE = 'trono-lib-1'; // Firebase e caratteri: indirizzi con versione, non cambiano
 const ATTESA = 3000;
 const BASE = ['./', 'scarica.html', 'manifest.webmanifest', 'icons/icon-192.png',
-  ...['base', 'app', 'social'].map(x => `css/${x}.css`),
-  ...['app', 'ui', 'logic', 'config', 'stats', 'store', 'store-demo', 'store-firebase', 'crypto', 'tema', 'installa', 'scarica', 'home', 'gruppo', 'ingresso', 'social', 'post', 'foto', 'bacheca', 'novita', 'bwrapped', 'bwrapped-dati', 'bwrapped-carta'].map(x => `js/${x}.js`)];
+  ...['base', 'app', 'social', 'profilo'].map(x => `css/${x}.css`),
+  ...['app', 'ui', 'logic', 'config', 'stats', 'store', 'store-demo', 'store-firebase', 'crypto', 'tema', 'installa', 'scarica', 'home', 'gruppo', 'ingresso', 'social', 'post', 'foto', 'bacheca', 'novita', 'bwrapped', 'bwrapped-dati', 'bwrapped-carta', 'effetti', 'profilo', 'vivi'].map(x => `js/${x}.js`)];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

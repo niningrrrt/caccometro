@@ -3,6 +3,8 @@ import { h, icon, poop, avatar, toast, vibrate, fmtTime } from './ui.js';
 import { countFor, ranking, streak, bestStreak, dayCount, series, range, dayDiff, firstDay } from './stats.js';
 import { openPost, askDelete } from './post.js';
 import { bwCard } from './bwrapped.js';
+import { faceSig, statusLine } from './effetti.js';
+import { openProfile } from './profilo.js';
 
 const GAP = 20000, NS = 'http://www.w3.org/2000/svg', calm = matchMedia('(prefers-reduced-motion: reduce)');
 const svg = (t, a, ...k) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) if (v != null) e.setAttribute(x, v); e.append(...k.flat(4)); return e; };
@@ -82,7 +84,7 @@ export function mount(root, { store }) {
 
   function draw() {
     const now = new Date(), { years, uid: me, members } = st, c = p => countFor(years, me, p, now), today = now.toDateString(), mineY = JSON.stringify(Object.entries(years).filter(([, y]) => y.uid === me).map(([k, y]) => [k, y.days])) + today;
-    const allY = JSON.stringify(Object.entries(years).map(([k, y]) => [k, y.days])) + today + JSON.stringify(Object.values(members).map(m => [m.uid, m.name, m.color]));
+    const allY = JSON.stringify(Object.entries(years).map(([k, y]) => [k, y.days])) + today + JSON.stringify(Object.values(members).map(m => [m.uid, faceSig(m)]));
     hello.textContent = `Ciao ${members[me]?.name || ''}`.trim(); date.textContent = cap(now.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })); gname.textContent = st.group?.name || '';
     count(c('giorno'));
     // Mese e settimana in corso sono a meta': nei grafici entrano solo se non c'e' ancora altro, se no sembrano un crollo.
@@ -99,7 +101,7 @@ export function mount(root, { store }) {
       return [h('.head', null, h('div', null, h('h2', null, 'Questa settimana'), h('p.num', null, c('settimana'))), delta(diff(years, me, 'settimana', now), 'sulla scorsa', 'Pari con la scorsa')),
         h('ol.bars', null, v.map(x => h('li', { class: x.date.toDateString() === today ? 'today' : '', 'aria-label': `${x.date.toLocaleDateString('it-IT', { weekday: 'long' })}: ${x.count}` }, h('.bar', null, x.count > 0 && h('b', null, x.count), h('i', { class: x.count ? '' : 'zero', style: { height: x.count ? x.count / max * 88 + 'px' : '14px' } })), x.date.toLocaleDateString('it-IT', { weekday: 'narrow' }))))];
     });
-    part(list, allY + memo.rank, () => ranking(st, memo.rank, now).map(r => { const m = members[r.uid], t = countFor(years, r.uid, 'giorno', now); return h('li', { class: r.uid === me ? 'me' : '' }, h('span.pos', null, r.rank), avatar(m, 40), h('span.grow', null, h('b', null, r.uid === me ? `${m.name} (tu)` : m.name), h('span.small.muted', null, t ? `Oggi ${t}` : 'Oggi ancora niente')), spark(weeks(r.uid), r.uid === me ? 'var(--violet)' : 'var(--coral)', 52, 26), h('span.num', null, r.count)); }));
+    part(list, allY + memo.rank, () => ranking(st, memo.rank, now).map(r => { const m = members[r.uid], t = countFor(years, r.uid, 'giorno', now); return h('li', { class: r.uid === me ? 'me' : '' }, h('span.pos', null, r.rank), h('button.who.grow', { 'aria-label': `Profilo di ${m.name}`, onclick: () => openProfile(store, st, r.uid) }, avatar(m, 40), h('span.grow', null, h('b', null, r.uid === me ? `${m.name} (tu)` : m.name), statusLine(m, 'small') || h('span.small.muted', null, t ? `Oggi ${t}` : 'Oggi ancora niente'))), spark(weeks(r.uid), r.uid === me ? 'var(--violet)' : 'var(--coral)', 52, 26), h('span.num', null, r.count)); }));
     part(year, allY, () => {
       const others = Object.keys(members).filter(u => u !== me).map(perMonth), avg = others.length ? months.map((_, i) => others.reduce((a, v) => a + v[i], 0) / others.length) : [];
       return [h('.head', null, h('div', null, h('h2', null, 'Quest’anno'), h('p.num', null, c('anno'))), h('p.legend', null, h('span', null, h('i', { style: { background: 'var(--violet)' } }), 'Tu'), avg.length > 0 && h('span', null, h('i', { style: { background: 'var(--coral)' } }), 'Media amici'))),

@@ -1,7 +1,7 @@
 # Sicurezza: cosa protegge Caccometro e cosa no
 
 ## In breve
-- Nomi, foto, racconti, tag, potenza, consistenza, "con chi" e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.
+- Nomi, foto, banner, descrizione, status, aspetto del profilo, racconti, tag, potenza, consistenza, "con chi" e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.
 - Firebase non riceve mai la tua password, né la chiave del gruppo.
 - I numeri invece **restano leggibili** per chi gestisce il database: vedi sotto.
 
@@ -24,6 +24,8 @@ Ogni testo usa un numero casuale nuovo (IV) ed è legato al suo posto: copiato i
 - Google vede anche indirizzi IP e orari di accesso, come ogni servizio.
 
 Questi dati servono in chiaro alle regole e ai contatori, che si sommano sul server. Li leggono i membri del gruppo, chi amministra il progetto Firebase e Google. Nessun altro.
+
+**Messaggi vivi:** il database segna chi sta scrivendo un racconto o ha l'app aperta da qualche minuto, e quando. L'app mostra solo "qualcuno", ma un membro che sa programmare potrebbe vedere chi. Dal Profilo si spegne con "Fatti sentire".
 
 ## Cosa impediscono le regole (`firestore.rules`)
 - Leggere gruppi altrui o l'elenco dei gruppi; leggere il documento privato di un altro.

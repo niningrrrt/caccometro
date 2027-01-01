@@ -18,5 +18,5 @@ export const store = {
   },
   subscribe(cb) { subs.add(cb); cb(state); return () => subs.delete(cb); },
 };
-for (const m of ['signUp', 'signIn', 'signOut', 'changePassword', 'deleteAccount', 'createGroup', 'joinGroup', 'leaveGroup', 'renameGroup', 'removeMember', 'addLog', 'updateLog', 'deleteLog', 'react', 'vote', 'check', 'hidePhoto', 'setAdmin', 'loadShot', 'loadPosts', 'loadYear', 'setLocked', 'updateProfile', 'loadLogs'])
+for (const m of ['signUp', 'signIn', 'signOut', 'changePassword', 'deleteAccount', 'createGroup', 'joinGroup', 'leaveGroup', 'renameGroup', 'removeMember', 'addLog', 'updateLog', 'deleteLog', 'react', 'vote', 'check', 'hidePhoto', 'setAdmin', 'loadShot', 'loadPosts', 'loadYear', 'loadBanner', 'vibe', 'setLocked', 'updateProfile', 'loadLogs'])
   store[m] = async (...a) => { if (!impl) throw new Error("L'app si sta ancora caricando, riprova tra un attimo"); return impl[m](...a); };

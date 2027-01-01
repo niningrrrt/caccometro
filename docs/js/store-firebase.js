@@ -7,7 +7,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.14.0/fireba
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, deleteUser } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, orderBy, limit as max, onSnapshot, getDoc, getDocs, getDocFromServer, getDocsFromServer, getDocFromCache, getDocsFromCache, setDoc, updateDoc, writeBatch, runTransaction, waitForPendingWrites, increment, deleteField, arrayUnion, serverTimestamp, terminate, clearIndexedDbPersistence } from 'https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js';
 import { firebase } from './config.js';
-import { emptyState, LOG_PAGE, POST_PAGE, postsFrom, packMore, openMore, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, errorCode, cleanName, nameKey, checkPassword, newCode, cleanCode, cleanEmoji, colorFrom, cleanProfile, cleanLog, patchLog, delta, okId, okGid, okYear, normYear, normMember, normGroup, normLog, heir } from './logic.js';
+import { emptyState, mayVibe, packLook, withoutShot, cleanBanner, LOG_PAGE, POST_PAGE, postsFrom, packMore, openMore, isPost, cleanVote, cleanShot, canCheck, canHide, localDate, report, errorCode, cleanName, nameKey, checkPassword, newCode, cleanCode, cleanEmoji, colorFrom, cleanProfile, cleanLog, patchLog, delta, okId, okGid, okYear, normYear, normMember, normGroup, normLog, heir } from './logic.js';
 import { mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, sealShot, openShot, vault } from './crypto.js';
 
 let app, auth, db, emit = () => {}, state = emptyState();
@@ -30,6 +30,7 @@ const rDoor = gid => doc(db, 'groups', gid, 'door', 'key'); // prova d'ingresso:
 const rYear = (gid, y, u = uid()) => doc(db, 'groups', gid, 'years', `${u}_${y}`);
 const cLogs = gid => collection(db, 'groups', gid, 'logs');
 const rShot = (gid, id) => doc(db, 'groups', gid, 'photos', id);
+const rBanner = (gid, u = uid()) => doc(db, 'groups', gid, 'banners', u), rVibe = gid => doc(db, 'groups', gid, 'vibes', uid());
 const openDb = () => initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
 // --- Errori in italiano
@@ -59,12 +60,12 @@ const until = (ok, ms = 10000) => new Promise(res => { const t = () => { if (ok(
 
 
 // --- Cifrati. Il primo pezzo di ogni posizione dice che campo e': un testo copiato altrove non si apre.
-const FIELDS = ['name', 'bio', 'photo'];
-const sealAs = (key, kind, ids, p) => Promise.all(FIELDS.filter(f => p[f] !== undefined).map(async f => [f, await (f === 'photo' ? sealPhoto : sealText)(key, p[f], [`${kind}.${f}`, ...ids])])).then(Object.fromEntries);
+const FIELDS = ['name', 'bio', 'photo', 'look'];
+const sealAs = (key, kind, ids, p) => Promise.all(FIELDS.filter(f => p[f] !== undefined).map(async f => [f, await (f === 'photo' ? sealPhoto : sealText)(key, f === 'look' ? packLook(p.look) : p[f], [`${kind}.${f}`, ...ids])])).then(Object.fromEntries);
 const openAs = (key, kind, ids, d) => Promise.all(FIELDS.map(async f => [f, await (f === 'photo' ? openPhoto : openText)(key, d?.[f], [`${kind}.${f}`, ...ids])])).then(Object.fromEntries);
-/** Campi del profilo pronti da scrivere: testi cifrati, numeri in chiaro. */
-async function sealProfile(key, kind, ids, p) {
-  const r = await sealAs(key, kind, ids, p);
+/** Campi del profilo pronti da scrivere: testi cifrati, numeri in chiaro. `look` vuoto si scrive solo quando serve a cancellare. */
+async function sealProfile(key, kind, ids, p, patch = false) {
+  const r = await sealAs(key, kind, ids, p); if (!patch && !r.look) delete r.look;
   for (const f of ['color', 'goal']) if (p[f] !== undefined) r[f] = p[f];
   return r;
 }
@@ -85,7 +86,7 @@ async function openMe(d, { sure = true, key = custody } = {}) {
   const saved = {}; for (const y in d.saved || {}) if (/^2\d{3}$/.test(y)) saved[y] = normYear({ ...d.saved[y], uid: u, year: +y });
   return { ...profileOf(m), gid, secret: gid && /^[A-Z2-9]{8}$/.test(secret || '') ? secret : '', saved, past: Array.isArray(d.past) ? d.past.filter(okGid) : [], loaded: !!d.name, damaged: !!d.name && !p.name, renew };
 }
-const profileOf = m => ({ name: m.name, photo: m.photo, color: m.color, bio: m.bio, goal: m.goal });
+const profileOf = m => ({ name: m.name, photo: m.photo, color: m.color, bio: m.bio, goal: m.goal, look: m.look });
 const newMe = () => openMe({});
 /** Chiavi del gruppo: memoria, portachiavi del telefono, e solo alla fine il calcolo lungo. */
 async function ring(gid, secret) {
@@ -119,6 +120,7 @@ function publish() {
       s.gid = me.gid; s.group = { ...normGroup(me.gid, {}), ...g.group, invite: me.secret ? me.gid + me.secret : '' };
       s.members = { ...g.members, [u]: normMember(u, { ...g.members?.[u], ...profileOf(me) }) };
       for (const id in g.years) { const y = g.years[id]; if (s.members[y.uid] && y.total > 0) s.years[id] = y; }
+      s.vibes = (g.vibes || []).filter(v => s.members[v.uid]);
       s.logs = (g.logs || []).filter(l => s.members[l.uid]); s.posts = (g.posts || []).filter(l => s.members[l.uid]);
       if (!s.members[s.group.admin]) s.group = { ...s.group, admin: '' };
       s.pending = Math.max(flying, g.waiting || 0);
@@ -157,7 +159,7 @@ function attach(gid) {
   on(collection(db, 'groups', gid, 'members'), { includeMetadataChanges: true }, async s => {
     const all = await Promise.all(s.docs.filter(d => okId(d.id)).map(async x => {
       const d = x.data({ serverTimestamps: 'estimate' }), at = f => [`membro.${f}`, gid, x.id];
-      return [x.id, normMember(x.id, { ...d, name: await clear(c, d.name, at('name'), 'Membro'), bio: await clear(c, d.bio, at('bio')), photo: await clear(c, d.photo, at('photo'), '', openPhoto) })];
+      return [x.id, normMember(x.id, { ...d, name: await clear(c, d.name, at('name'), 'Membro'), bio: await clear(c, d.bio, at('bio')), photo: await clear(c, d.photo, at('photo'), '', openPhoto), look: await clear(c, d.look, at('look')) })];
     }));
     return () => { c.sure = !s.metadata.fromCache && !s.metadata.hasPendingWrites; c.members = Object.fromEntries(all); };
   });
@@ -169,6 +171,10 @@ function attach(gid) {
       for (const [id, d] of settled) if (drafts.get(id) === d && !d.n) drafts.delete(id);
     };
   });
+  // Fuori da on(): se fallisce (regole vecchie) il resto dell'app non deve accorgersene.
+  c.stops.push(onSnapshot(query(collection(db, 'groups', gid, 'vibes'), where('at', '>', new Date(Date.now() - 18e4))), {}, s => {
+    if (g !== c) return; c.vibes = s.docs.filter(d => okId(d.id) && d.id !== uid()).map(d => { const v = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, k: v.k === 1 ? 1 : 2, at: v.at?.toMillis?.() || 0 }; }); publish();
+  }, e => console.warn('Messaggi vivi', errorCode(e))));
   on(query(cLogs(gid), where('p', '>=', postsFrom()), orderBy('p', 'desc'), max(POST_PAGE)), {}, async s => { const posts = (await Promise.all(s.docs.map(d => readLog(c, d)))).filter(Boolean); return () => { c.posts = posts; }; });
 }
 async function readLog(c, s) {
@@ -225,7 +231,7 @@ const move = to => quiet(() => within(moveNow(to), 45000)); // mai bloccati per 
 async function moveNow(to, { wipe } = {}) {
   const u = uid(), gid = to?.gid ?? null, create = to?.create, snap = await getDocFromServer(rUser());
   me = await openMe(snap.data());
-  const from = me.gid || null;
+  const from = me.gid || null; if (from !== gid) me.look = withoutShot(me.look);
   if (from && from === gid) fail('Sei già in questo gruppo');
   let yearRefs = [], next = null;
   if (from) {
@@ -236,7 +242,7 @@ async function moveNow(to, { wipe } = {}) {
   const result = await runTransaction(db, async tx => {
     // Il profilo si rilegge qui dentro: due schede o telefoni insieme non devono cancellarsi i contatori messi da parte.
     const mineNow = await tx.get(rUser()); me = await openMe(mineNow.data());
-    const at = me.gid;
+    const at = me.gid; if (at !== gid) me.look = withoutShot(me.look);
     if (at !== from) { if (at === gid && !wipe) return me; fail('I dati sono appena cambiati, riprova'); }
     const old = from && await tx.get(rGroup(from)), target = gid && !create && await tx.get(rGroup(gid));
     if (gid && !create) {
@@ -265,9 +271,12 @@ async function moveNow(to, { wipe } = {}) {
     return mine;
   });
   me = wipe ? { ...result, gid: null } : result;
+  if (from && from !== gid && !wipe) sweep(from);
   if (gid) await keep(gid, to.keys);
   if (from && from !== gid) { rings.delete(from); await vault.drop(`g|${auth.currentUser?.email}|${from}`); }
 }
+/** Via banner e segnale di presenza da un gruppo. A parte e senza pretese: se non riesce, uscire deve funzionare lo stesso. */
+async function sweep(gid) { const b = writeBatch(db); b.delete(rBanner(gid)); b.delete(rVibe(gid)); await within(b.commit(), 8000).catch(e => console.warn('Pulizia banner', errorCode(e))); }
 function canEnter(d) {
   if (!d.name) fail('Questo gruppo non esiste più');
   if (Array.isArray(d.banned) && d.banned.includes(uid())) fail('Il capo del gruppo ti ha tolto: non puoi rientrare');
@@ -401,8 +410,8 @@ export const store = {
     checkPassword(next); if (busy) fail('Un attimo, sto ancora finendo');
     const [u, oldKey] = await reauth(old, 'La vecchia password è sbagliata'), k = await passwordKeys(u.email, next);
     await quiet(async () => {
-      const now = await openMe((await getDocFromServer(rUser())).data(), { key: oldKey }), { name, bio, photo, secret } = await sealMe(now, k.custody);
-      await within(updateDoc(rUser(), { next: { name, bio, photo, secret } }), 20000);
+      const now = await openMe((await getDocFromServer(rUser())).data(), { key: oldKey }), { name, bio, photo, secret, look } = await sealMe(now, k.custody);
+      await within(updateDoc(rUser(), { next: { name, bio, photo, secret, ...(look ? { look } : {}) } }), 20000);
       try { await updatePassword(u, k.access); }
       catch (e) { if (codeOf(e) !== 'auth/network-request-failed') updateDoc(rUser(), { next: deleteField() }).catch(() => {}); throw e; } // se e' caduta la rete non si sa se e' cambiata: si tengono entrambe
       custody = k.custody; await vault.put('c|' + u.email, custody); me = now;
@@ -419,6 +428,7 @@ export const store = {
         const withShot = mine.filter(d => d.data().photo === true), plain = mine.filter(d => d.data().photo !== true);
         for (const [docs, n] of [[plain, 50], [withShot, 5]]) for (let i = 0; i < docs.length; i += n) { const b = writeBatch(db); docs.slice(i, i + n).forEach(d => { if (docs === withShot) b.delete(rShot(gid, d.id)); b.delete(d.ref); }); await within(b.commit(), 30000); } // con le foto le regole fanno piu' controlli: pochi per volta
       }
+      for (const gid of new Set([...me.past, ...(me.gid ? [me.gid] : [])])) await sweep(gid);
       await moveNow(null, { wipe: true });
       stopMe(); await deleteUser(user);
     });
@@ -538,14 +548,32 @@ export const store = {
   },
   async updateProfile(patch) {
     if (!uid() || !me) fail('Prima devi entrare');
-    free(); const p = cleanProfile(patch), gid = me.gid, c = g, u = uid();
+    free(); const p = cleanProfile(patch), gid = me.gid, c = g, u = uid(), shot = cleanBanner(patch.banner), had = me.look.banner === 'foto';
+    if (shot) { if (!gid) fail('Per la foto del banner serve un gruppo'); p.look = { ...(p.look ?? me.look), banner: 'foto', bt: Date.now() }; }
     if (!Object.keys(p).length) return;
     if (!me.loaded) fail('Il profilo non si è ancora caricato: riprova con internet');
     return inLine(async () => {
-      const mine = await sealProfile(custody, 'mio', [u], p), b = writeBatch(db); b.update(rUser(), mine);
-      if (gid) { await c?.ready; if (c?.keys) b.update(rMember(gid), await sealProfile(c.keys.key, 'membro', [gid, u], p)); else fail('Manca la chiave del gruppo: esci dal gruppo e rientra con il codice completo'); }
+      const mine = await sealProfile(custody, 'mio', [u], p, true), b = writeBatch(db); b.update(rUser(), mine);
+      if (gid) { await c?.ready; if (c?.keys) {
+        b.update(rMember(gid), await sealProfile(c.keys.key, 'membro', [gid, u], p, true));
+        if (shot) { b.set(rBanner(gid), { t: p.look.bt, data: await sealShot(c.keys.key, shot, ['membro.banner', gid, u]) }); shots.set(`b|${u}|${p.look.bt}`, shot); }
+        else if (had && p.look && p.look.banner !== 'foto') b.delete(rBanner(gid));
+      } else fail('Manca la chiave del gruppo: esci dal gruppo e rientra con il codice completo'); }
       send(b.commit());
     });
+  },
+  /** La foto del banner di qualcuno, o null. Si legge solo aprendo un profilo; poi vale la copia locale finche' non la cambia. */
+  async loadBanner(who) {
+    const look = state.members[who]?.look, c = g; if (look?.banner !== 'foto' || !c) return null;
+    const key = `b|${who}|${look.bt}`, ref = rBanner(c.gid, who); if (shots.has(key)) return shots.get(key); await c.ready;
+    let d = (await getDocFromCache(ref).catch(() => null))?.data?.();
+    if (d?.t !== look.bt) try { d = (await within(getDocFromServer(ref))).data(); } catch { return null; }
+    const url = d && await openShot(c.keys?.key, d.data, ['membro.banner', c.gid, who]); return url ? keepShot(key, url) : null;
+  },
+  /** "Sto scrivendo" (1) o "sono qui da un po'" (2). Raro e silenzioso: se non va, pazienza. */
+  async vibe(k) {
+    const c = g; if (!c || busy || !navigator.onLine || me?.look?.hush || !mayVibe(k)) return false;
+    try { await setDoc(rVibe(c.gid), { k: k === 1 ? 1 : 2, at: serverTimestamp() }); return true; } catch (e) { console.warn('Messaggi vivi', errorCode(e)); return false; }
   },
   async loadLogs({ uid: who, before, limit = 30 } = {}) {
     const gid = needGroup(), c = g ?? fail('Un attimo, il gruppo si sta caricando'), out = []; await c.ready; let end = Math.min(before ?? 9999999999999, 9999999999999);

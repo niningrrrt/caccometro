@@ -6,6 +6,7 @@ import * as So from './js/social.js';
 import * as L4 from './js/logic.js';
 import * as B4 from './js/bwrapped-dati.js';
 import { bwCard, bwYears } from './js/bwrapped.js';
+import * as Vi from './js/vivi.js';
 let ok = 0, ko = 0; const lista = document.getElementById('lista');
 const eq = (nome, avuto, atteso) => { const a = JSON.stringify(avuto), b = JSON.stringify(atteso), good = a === b; good ? ok++ : ko++; const li = document.createElement('li'); li.textContent = (good ? 'ok  ' : 'FALLITO  ') + nome + (good ? '' : `: avuto ${a}, atteso ${b}`); if (!good) li.style.color = 'var(--danger)'; lista.append(li); };
 const D = (y, m, d, h = 12) => new Date(y, m - 1, d, h), iso = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -95,6 +96,17 @@ eq('bwrapped: un mese in corso va fino a oggi', B4.bwrapped(stB, 2027, [], D(202
 eq('bwrapped senza dati: nessun errore', (b => [b.my.total, b.rank, b.topMonth, b.strong.length, b.crown, b.awards.length])(B4.bwrapped({ ...stB, years: {} }, 2027, [], D(2028, 1, 1))), [0, 0, -1, 0, null, 0]);
 const at = s => new Date(s);
 eq('scheda in home: dicembre attesa, a mezzanotte esce, a febbraio sparisce', [D(2027, 11, 30), D(2027, 12, 20), at('2027-12-31T23:00:00Z'), D(2028, 1, 15), D(2028, 2, 1)].map(n => bwCard.kind(stB, n, 'firebase')?.[0] ?? null), [null, 'wait', new Date('2027-12-31T23:00:00Z').getMonth() === 0 ? 'out' : null, 'out', null]);
+// --- 4.1: aspetto, status, messaggi vivi
+eq('aspetto: torna uguale dopo il viaggio', L4.cleanLook(L4.packLook({ frame: 'fuoco', se: '🚽', st: ' In  riunione ', su: 5, dot: 2, hush: true })), { frame: 'fuoco', fx: '', name: '', banner: '', bt: 0, dot: 2, se: '🚽', st: 'In riunione', su: 5, hush: true });
+eq('aspetto: vuoto non scrive niente', [L4.packLook({}), L4.packLook(null), L4.packLook({ frame: '', dot: 0 })], ['', '', '']);
+eq('aspetto ostile ripulito', L4.cleanLook('{"frame":"x\\" onload=","fx":"<b>","banner":"foto","bt":"z","dot":99,"se":"ciao","st":{"a":1},"su":9,"__proto__":{"hush":true}}'), { frame: '', fx: '', name: '', banner: 'foto', bt: 0, dot: 3, se: '', st: '', su: 0, hush: false });
+eq('status scaduto sparisce', [L4.statusOf({ look: { se: '🚽', st: 'a', su: 100 } }, 99), L4.statusOf({ look: { se: '🚽', st: 'a', su: 100 } }, 100), L4.statusOf({ look: { se: '', st: 'b', su: 0 } }, 9e12)?.text], [{ emoji: '🚽', text: 'a' }, null, 'b']);
+const box = {}, T0 = 1.8e12, mv = (k, min) => L4.mayVibe(k, T0 + min * 6e4, box);
+eq('freno: scrivo ogni 5 minuti, sono qui ogni 30', [mv(1, 0), mv(1, 4), mv(1, 5), mv(2, 20), mv(2, 36)], [true, false, true, false, true]);
+eq('freno: massimo 12 al giorno', Array.from({ length: 20 }, (_, i) => mv(1, 60 + i * 6)).filter(Boolean).length, 9);
+eq('messaggi: non appena entrati, non troppo vicini, non sopra un foglio', [[1e3, 0, 0, false], [3e4, 0, 0, false], [3e4, 0, 0, true], [4e5, 0, 3e5, false], [7e5, 0, 3e5, false]].map(([now, opened, last, covered]) => Vi.mayShow(now, { opened, last, covered })), [false, true, false, false, true]);
+eq('messaggi: otto di fila senza ripetizioni', new Set(Array.from({ length: 8 }, () => Vi.pickLine('pentola')[1])).size, 8);
+eq('messaggi: nessun doppione e niente punti in fondo', (a => [a.length === new Set(a).size, a.filter(t => /[.…?!]$/.test(t))])(Object.values(Vi.LINES).flat().map(l => l[1])), [true, []]);
 eq('anni nel foglio Gruppo', [bwYears(stB, false, D(2027, 6, 1)), bwYears(stB, true, D(2027, 6, 1)), bwYears(stB, false, D(2029, 6, 1))], [[], [2027], [2027]]);
 document.getElementById('esito').textContent = document.title = `${ok} ok / ${ko} falliti`;
 </script></body></html>

@@ -53,6 +53,7 @@ export function openPost(store, state, log, { isNew = false, onUndo } = {}) {
     h('section.block', null, h('h3', null, 'Di che tipo?'), tagBox, hint),
     friends.length > 0 && h('section.block', null, h('h3', null, 'Con chi?'), palBox), photo,
     h('.post-go', null, go, isNew && h('button.line-btn.center', { type: 'button', onclick: () => { s.close(); onUndo?.(); } }, 'Ho sbagliato, non contarla'))]);
+  setTimeout(() => { if (s.el.isConnected && !document.hidden) dispatchEvent(new Event('trono-scrive')); }, 8000); // ci sta pensando: agli altri bolle in pentola
   return s;
 }
 export async function askDelete(store, log) {

@@ -1,7 +1,7 @@
 // Regole comuni ai due magazzini: pulizia dei dati e contatori annuali.
 import { ABC, randomCode } from './crypto.js';
 
-export const emptyState = () => ({ ready: false, uid: null, gid: null, group: null, members: {}, years: {}, logs: [], posts: [], online: navigator.onLine, pending: 0 });
+export const emptyState = () => ({ ready: false, uid: null, gid: null, group: null, members: {}, years: {}, logs: [], posts: [], vibes: [], online: navigator.onLine, pending: 0 });
 export const LOG_PAGE = 40, POST_PAGE = 100;
 /** La bacheca in ascolto parte dal lunedi' della settimana scorsa: serve per la vincitrice appena passata. */
 export const postsFrom = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 - 7).getTime();
@@ -46,6 +46,21 @@ export function cleanCode(c) {
 }
 export const colorFrom = name => [...name].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 7);
 
+// --- Aspetto del profilo: viaggia cifrato in un campo solo. Gli id sconosciuti non fanno danni: semplicemente non hanno uno stile.
+const id = s => typeof s === 'string' && /^[a-z]{1,12}$/.test(s) ? s : '';
+export function cleanLook(l) {
+  if (typeof l === 'string') try { l = JSON.parse(l); } catch { l = null; }
+  l = l && typeof l === 'object' ? l : {}; const e = okEmoji(l.se) ? l.se : '', t = text((typeof l.st === 'string' ? l.st : '').replace(/\s+/g, ' '), 60);
+  return { frame: id(l.frame), fx: id(l.fx), name: id(l.name), banner: id(l.banner), bt: l.banner === 'foto' ? int(l.bt, 0, 1e13) : 0, dot: int(l.dot, 0, 3), se: e, st: t, su: e || t ? int(l.su, 0, 1e13) : 0, hush: l.hush === true };
+}
+/** "" se e' tutto com'era all'inizio: cosi' chi non tocca niente non scrive il campo nuovo. */
+export function packLook(l) { const c = Object.fromEntries(Object.entries(cleanLook(l)).filter(([, v]) => v)); return Object.keys(c).length ? JSON.stringify(c) : ''; }
+/** Status ancora valido, o null. */
+export const statusOf = (m, now = Date.now()) => { const l = m?.look; return l && (l.se || l.st) && (!l.su || l.su > now) ? { emoji: l.se, text: l.st } : null; };
+/** Uscendo dal gruppo la foto del banner resta la' e viene cancellata: qui si torna a quello semplice. */
+export const withoutShot = l => l?.banner === 'foto' ? { ...l, banner: '', bt: 0 } : l;
+export function cleanBanner(s) { if (s && !(typeof s === 'string' && s.length <= 74000 && JPEG.test(s))) throw new Error('Questa foto non va bene'); return s || ''; }
+
 /** Solo i campi presenti in patch, puliti. */
 export function cleanProfile(p) {
   const r = {};
@@ -58,6 +73,7 @@ export function cleanProfile(p) {
   if (p.color !== undefined) r.color = int(p.color, 0, 360);
   if (p.bio !== undefined) r.bio = text(p.bio, 160);
   if (p.goal !== undefined) r.goal = int(p.goal, 0, 100);
+  if (p.look !== undefined) r.look = cleanLook(p.look);
   return r;
 }
 // --- Il post: cio' che si racconta di una cacca. Potenza e consistenza 1-100, 0 = non detto.
@@ -90,6 +106,13 @@ export const patchLog = (old, patch) => cleanLog({ ...old, ...(patch.cons === 0 
 
 /** L'ora di chi ha registrato, da leggere con getUTC*. */
 export const localDate = l => new Date(l.at + (l.tz ?? -new Date(l.at).getTimezoneOffset()) * 6e4);
+// --- Messaggi vivi: freno alle scritture, per telefono. "Scrivo" al massimo ogni 5 minuti, "sono qui" ogni 30, 12 al giorno in tutto.
+export function mayVibe(k, now = Date.now(), box = localStorage) {
+  const day = Math.floor(now / 864e5); let s = {}; try { s = JSON.parse(box['trono-vivi']) || {}; } catch {}
+  if (s.day !== day) s = { t: s.t || 0, day, n: 0 };
+  if (s.n >= 12 || now - s.t < (k === 1 ? 3e5 : 18e5)) return false;
+  try { box['trono-vivi'] = JSON.stringify({ t: now, day, n: s.n + 1 }); } catch {} return true;
+}
 // --- Contatori: cosa vale un log nel suo anno, come percorsi "days.0131"
 function worth(l) {
   const d = localDate(l), p = n => String(n).padStart(2, '0');
@@ -121,7 +144,7 @@ export function addDelta(doc, inc) {
   return doc;
 }
 const millis = t => int(t?.toMillis ? t.toMillis() : t, 0, 9e15);
-export const normMember = (uid, d = {}) => ({ uid, name: text(d.name, 24) || 'Senza nome', photo: typeof d.photo === 'string' && d.photo.length < 60000 && JPEG.test(d.photo) ? d.photo : '', color: int(d.color ?? 50, 0, 360), bio: text(d.bio, 160), goal: int(d.goal, 0, 100), joinedAt: millis(d.joinedAt) });
+export const normMember = (uid, d = {}) => ({ uid, name: text(d.name, 24) || 'Senza nome', photo: typeof d.photo === 'string' && d.photo.length < 60000 && JPEG.test(d.photo) ? d.photo : '', color: int(d.color ?? 50, 0, 360), bio: text(d.bio, 160), goal: int(d.goal, 0, 100), joinedAt: millis(d.joinedAt), look: cleanLook(d.look) });
 export const normGroup = (gid, d, name) => ({ gid, name: text(name, 24) || 'Gruppo', owner: okId(d.owner) ? d.owner : '', admin: okId(d.admin) ? d.admin : '', createdAt: millis(d.createdAt), banned: Array.isArray(d.banned) ? d.banned.filter(okId) : [], locked: d.locked === true });
 /** null se il log non e' valido. */
 export function normLog(id, d) {

@@ -3,6 +3,8 @@ import { h, icon, avatar, sheet, toast, busy, vibrate } from './ui.js';
 import { tagHue, powerWord, consWord, avgVote, nVotes, weekBest, when, dec } from './social.js';
 import { canCheck, canHide } from './logic.js';
 import { openPost, askDelete } from './post.js';
+import { faceSig, statusLine } from './effetti.js';
+import { openProfile } from './profilo.js';
 
 const names = (st, ids) => ids.map(u => u === st.uid ? 'te' : st.members[u]?.name).filter(Boolean);
 const joined = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' e ' + a.at(-1);
@@ -51,7 +53,7 @@ export function mount(root, { store }) {
     const m = st.members[p.uid], mine = p.uid === st.uid, n = nVotes(p), my = p.votes[st.uid], can = mine || canCheck(st.group, st.uid, p) || canHide(st.group, st.uid, p), pals = names(st, p.pals), open = voting.has(p.id);
     const showShot = p.photo && (!p.hide || mine || canHide(st.group, st.uid, p));
     return h('article.card.post', { id: 'p-' + p.id },
-      h('header', null, avatar(m, 42), h('.grow', null, h('b', null, mine ? `${m.name} (tu)` : m.name), h('span.small.muted', null, when(p.at))),
+      h('header', null, h('button.who', { 'aria-label': `Profilo di ${m.name}`, onclick: () => openProfile(store, st, p.uid) }, avatar(m, 42), h('span.grow', null, h('b', null, mine ? `${m.name} (tu)` : m.name), statusLine(m), h('span.small.muted', null, when(p.at)))),
         p.check > 0 && h('span.badge', { class: p.check === 1 ? 'yes' : 'no' }, icon(CHECKS[p.check][1], 15), CHECKS[p.check][0]),
         can && h('button.icon-btn.muted', { 'aria-label': 'Altro', onclick: () => menu(p) }, icon('dots'))),
       p.comment && h('p.words', null, p.comment),
@@ -78,7 +80,7 @@ export function mount(root, { store }) {
     gname.textContent = st.group?.name || ''; drawWeek();
     const list = all(), keep = new Set(list.map(p => p.id)); for (const id of cards.keys()) if (!keep.has(id)) cards.delete(id);
     const els = list.map(p => {
-      const sig = JSON.stringify([p, voting.has(p.id), when(p.at), st.group.admin, st.group.owner, [p.uid, ...p.pals].map(u => st.members[u] && [st.members[u].name, st.members[u].color])]), old = cards.get(p.id);
+      const sig = JSON.stringify([p, voting.has(p.id), when(p.at), st.group.admin, st.group.owner, [p.uid, ...p.pals].map(u => faceSig(st.members[u]))]), old = cards.get(p.id);
       if (old?.sig === sig) return old.el; const el = card(p); cards.set(p.id, { sig, el }); return el;
     });
     // Si tocca solo cio' che cambia: scorrimento e cursori aperti restano dove sono.

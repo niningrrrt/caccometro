@@ -2,7 +2,7 @@
 import { h, sheet } from './ui.js';
 const SIDE = 1000, LIMIT = 108000; // caratteri del data URL: circa 80 KB di foto
 
-async function decode(file) {
+export async function decode(file) {
   const url = URL.createObjectURL(file), img = new Image();
   try { img.src = url; await img.decode(); return img; } catch { throw new Error('Non riesco ad aprire questa foto: prova con un’altra'); } finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
 }
@@ -15,6 +15,17 @@ export async function shrink(file) {
   }
   throw new Error('Questa foto è troppo pesante: prova con un’altra');
 }
+/** Foto per il profilo: tagliata al centro nella misura giusta. null se ci ripensa. */
+export async function pickImage(w, h_, limit) {
+  const file = await pickFile(); if (!file) return null; return cover(await decode(file), w, h_, limit);
+}
+export function cover(img, w, h_, limit) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), k = Math.max(w / img.naturalWidth, h_ / img.naturalHeight); c.width = w; c.height = h_; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h_);
+  x.drawImage(img, (w - img.naturalWidth * k) / 2, (h_ - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+  for (const q of [.85, .75, .62, .5, .38, .25]) { const u = c.toDataURL('image/jpeg', q); if (u.length <= limit) return u; }
+  throw new Error('Questa foto è troppo pesante: prova con un’altra');
+}
+const pickFile = () => new Promise(res => { const i = h('input', { type: 'file', accept: 'image/*', hidden: true }); i.addEventListener('change', () => res(i.files[0])); i.addEventListener('cancel', () => res(null)); document.body.append(i); i.click(); setTimeout(() => i.remove(), 6e5); });
 /** Regola della casa, una volta sola per telefono. */
 function houseRule() {
   try { if (localStorage.fotoRegola) return Promise.resolve(true); } catch {}
@@ -26,6 +37,6 @@ function houseRule() {
 /** Chiede una foto. null se ci ripensa. */
 export async function pickShot() {
   if (!await houseRule()) return null;
-  const file = await new Promise(res => { const i = h('input', { type: 'file', accept: 'image/*', hidden: true }); i.addEventListener('change', () => res(i.files[0])); i.addEventListener('cancel', () => res(null)); document.body.append(i); i.click(); setTimeout(() => i.remove(), 6e5); });
+  const file = await pickFile();
   return file ? shrink(file) : null;
 }
