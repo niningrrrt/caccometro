@@ -17,7 +17,11 @@ async function load(file) {
   if (file.type && !file.type.startsWith('image/')) throw new Error('Questo file non è un’immagine. Scegli una foto.');
   if (file.size > MAX_FILE) throw new Error('Foto troppo pesante: il massimo è 25 MB.');
   let bmp;
-  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('Non riesco ad aprire questa foto. Prova con un JPG o un PNG.'); }
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {
+    // Safari vecchi: stessa cosa passando da un'immagine normale
+    const url = URL.createObjectURL(file), i = new Image();
+    try { i.src = url; await i.decode(); bmp = await createImageBitmap(i); } catch { throw new Error('Non riesco ad aprire questa foto. Prova con un JPG o un PNG.'); } finally { URL.revokeObjectURL(url); }
+  }
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = h('canvas', { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';

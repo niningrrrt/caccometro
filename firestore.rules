@@ -12,12 +12,16 @@ service cloud.firestore {
     function memberAfter(gid) { return signed() && existsAfter(memberPath(gid, me())); }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
+    function doorPath(gid) { return /databases/$(database)/documents/groups/$(gid)/door/key; }
+
     function textOk(t, n) { return t is string && t.size() <= n; }
+    // Testo cifrato dall'app (o vuoto). Un testo in chiaro viene rifiutato. n = lunghezza del cifrato, non del testo.
+    function sealedOk(t, n) { return textOk(t, n) && (t == '' || t.matches('^1[.][A-Za-z0-9_-]+$')); }
+    function photoOk(t) { return textOk(t, 60100) && (t == '' || t.matches('^1[.].*')); }
     function intOk(n, lo, hi) { return n is int && n >= lo && n <= hi; }
     function profileOk(d) {
-      return textOk(d.name, 24) && d.name.size() > 0
-        && d.photo is string && d.photo.size() < 60000 && (d.photo == '' || d.photo.matches('^data:image/.*'))
-        && intOk(d.color, 0, 360) && textOk(d.bio, 160) && intOk(d.goal, 0, 100);
+      return sealedOk(d.name, 220) && d.name != '' && photoOk(d.photo) && sealedOk(d.bio, 730)
+        && intOk(d.color, 0, 360) && intOk(d.goal, 0, 100);
     }
 
     // --- Dati privati di ognuno
@@ -25,39 +29,57 @@ service cloud.firestore {
       allow get, delete: if signed() && me() == uid;
       allow create, update: if signed() && me() == uid && userOk(request.resource.data);
       function userOk(d) {
-        return d.keys().hasOnly(['login', 'name', 'photo', 'color', 'bio', 'goal', 'gid', 'saved', 'past'])
-          && textOk(d.login, 24) && profileOk(d)
-          && (d.gid == null || textOk(d.gid, 8))
-          && d.saved is map && d.saved.size() <= 50 && d.past is list && d.past.size() <= 200;
+        return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'gid', 'secret', 'saved', 'past', 'next'])
+          && profileOk(d) && sealedOk(d.secret, 130) && (d.gid == null || textOk(d.gid, 8))
+          && d.saved is map && d.saved.size() <= 50 && d.past is list && d.past.size() <= 200
+          && (!('next' in d) || nextOk(d.next));
+      }
+      // Copia cifrata con la password nuova, solo mentre la si cambia.
+      function nextOk(n) {
+        return n is map && n.keys().hasOnly(['name', 'photo', 'bio', 'secret'])
+          && sealedOk(n.name, 220) && photoOk(n.photo) && sealedOk(n.bio, 730) && sealedOk(n.secret, 130);
       }
     }
 
     match /groups/{gid} {
       function groupOk(d) {
-        return d.keys().hasOnly(['name', 'owner', 'createdAt', 'banned'])
-          && textOk(d.name, 24) && d.name.size() > 0 && d.owner is string && d.createdAt is int
-          && d.banned is list && d.banned.size() <= 500;
+        return d.keys().hasOnly(['name', 'owner', 'createdAt', 'banned', 'locked'])
+          && sealedOk(d.name, 220) && (d.name != '' || d.locked) && d.owner is string && d.createdAt is int
+          && d.banned is list && d.banned.size() <= 500 && d.locked is bool;
       }
-      // Chi ha il codice vede il gruppo; l'elenco dei gruppi non si puo' chiedere (niente "list").
+      // Chi ha il gid vede il gruppo (nome cifrato); l'elenco dei gruppi non si puo' chiedere (niente "list").
       allow get: if signed();
       allow create: if signed() && gid.matches('^[A-HJKMNP-Z2-9]{8}$') && groupOk(request.resource.data)
-        && request.resource.data.owner == me() && request.resource.data.banned.size() == 0 && memberAfter(gid);
+        && request.resource.data.owner == me() && request.resource.data.banned.size() == 0 && !request.resource.data.locked && memberAfter(gid);
       allow update: if signed() && groupOk(request.resource.data) && (
-        // il capo: nome, esclusi, passaggio a un altro membro
-        (resource.data.owner == me() && changed().hasOnly(['name', 'owner', 'banned'])
+        // il capo: nome, esclusi, chiusura, passaggio a un altro membro
+        (resource.data.owner == me() && changed().hasOnly(['name', 'owner', 'banned', 'locked'])
           && (request.resource.data.owner == me() || exists(memberPath(gid, request.resource.data.owner))))
         // gruppo rimasto senza capo: un membro puo' prendere il posto
         || (changed().hasOnly(['owner']) && request.resource.data.owner == me()
           && isMember(gid) && !exists(memberPath(gid, resource.data.owner))));
-      allow delete: if signed() && resource.data.owner == me();
+      // Mai cancellabile: un gruppo ricreato con lo stesso codice darebbe accesso ai resti di quello vecchio.
+
+      // Prova d'ingresso: nasce col gruppo, nessuno puo' leggerla, cambiarla o toglierla.
+      match /door/key {
+        allow create: if signed() && !exists(groupPath(gid)) && getAfter(groupPath(gid)).data.owner == me()
+          && request.resource.data.keys().hasOnly(['proof']) && request.resource.data.proof.matches('^[A-Za-z0-9_-]{43}$');
+      }
 
       match /members/{uid} {
-        function memberOk(d) { return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'joinedAt']) && profileOk(d) && d.joinedAt is int; }
+        function memberOk(d) {
+          return d.keys().hasOnly(['name', 'photo', 'color', 'bio', 'goal', 'joinedAt', 'proof']) && profileOk(d);
+        }
+        // Entra solo chi dimostra di conoscere il segreto, se il gruppo e' aperto e non e' stato escluso.
+        function mayEnter() {
+          let group = getAfter(groupPath(gid)).data;
+          return !(me() in group.banned) && !group.locked && request.resource.data.proof == getAfter(doorPath(gid)).data.proof;
+        }
         allow get: if signed() && (me() == uid || isMember(gid));
         allow list: if isMember(gid);
-        allow create: if signed() && me() == uid && memberOk(request.resource.data)
-          && existsAfter(groupPath(gid)) && !(me() in getAfter(groupPath(gid)).data.banned);
-        allow update: if signed() && me() == uid && memberOk(request.resource.data);
+        // joinedAt lo mette il server: l'anzianita' decide chi eredita il gruppo.
+        allow create: if signed() && me() == uid && memberOk(request.resource.data) && request.resource.data.joinedAt == request.time && mayEnter();
+        allow update: if signed() && me() == uid && memberOk(request.resource.data) && changed().hasOnly(['name', 'photo', 'color', 'bio', 'goal']);
         allow delete: if signed() && (me() == uid || get(groupPath(gid)).data.owner == me());
       }
 
@@ -80,8 +102,8 @@ service cloud.firestore {
         function logOk(d) {
           return d.keys().hasOnly(['uid', 'at', 'tz', 'k', 'type', 'rating', 'comment', 'place', 'secs', 'reactions'])
             && d.uid == me() && d.at is int && d.at >= 1000000000000 && d.at <= request.time.toMillis() + 86400000
-            && d.k == me() + '_' + string(d.at) && intOk(d.tz, -900, 900)
-            && intOk(d.type, 0, 7) && intOk(d.rating, 0, 5) && textOk(d.comment, 280) && intOk(d.secs, 0, 86400)
+            && d.k == me() + '_' + string(d.at) && id.matches('^[A-Za-z0-9]{1,40}$') && intOk(d.tz, -900, 900)
+            && intOk(d.type, 0, 7) && intOk(d.rating, 0, 5) && sealedOk(d.comment, 1240) && intOk(d.secs, 0, 86400)
             && d.place in ['', 'casa', 'scuola', 'lavoro', 'amici', 'fuori', 'viaggio', 'natura'] && d.reactions is map;
         }
         // Solo la mia voce dentro reactions; toglierla va sempre bene, metterla solo se corta.

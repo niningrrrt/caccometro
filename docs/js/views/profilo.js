@@ -2,11 +2,12 @@
 import { h, icon, avatar, sheet, confirmSheet, toast, share, busy, vibrate, THEMES, getTheme, setTheme, TYPES, PLACES } from '../ui.js';
 import { editPhoto } from '../photo.js';
 import * as config from '../config.js';
+import { installCard, iOS } from '../installa.js';
 
 const SITE = config.SITE_URL || location.href.split(/[?#]/)[0], MAX_C = .2;
 const photoSig = p => (p || '').length + (p || '').slice(-32);
 const hueTrack = () => `linear-gradient(90deg,${Array.from({ length: 13 }, (_, i) => `oklch(.68 .15 ${i * 30})`).join(',')})`;
-const invite = g => [`Entra nel mio gruppo «${g.name}» su Tronometro, il contatore di cacche tra amici.`, `Codice invito: ${g.gid}`, `Apri qui: ${SITE}#invito/${g.gid}`, config.APK_URL && `App per Android: ${config.APK_URL}`].filter(Boolean).join('\n');
+const invite = g => [`Entra nel mio gruppo «${g.name}» su Tronometro, il contatore di cacche tra amici.`, `Scarica l’app (Android e iPhone): ${SITE}scarica.html#invito/${g.invite || g.gid}`, `Codice invito: ${g.invite || g.gid}`].join('\n');
 
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); } catch {
@@ -38,6 +39,9 @@ async function allMyLogs(store, uid) {
 function saveFile(name, mime, text) {
   const bytes = new TextEncoder().encode(text);
   if (window.TronoApp?.save) { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return window.TronoApp.save(name, mime, btoa(s)); }
+  // iPhone: dall'icona sulla Home il download classico non va, si passa dal foglio Condividi.
+  const file = iOS && new File([bytes], name, { type: mime });
+  if (file && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).then(() => true, e => { if (e.name !== 'AbortError') throw new Error('Tocca di nuovo Esporta per salvare il file'); return false; });
   const url = URL.createObjectURL(new Blob([bytes], { type: mime })), a = h('a', { href: url, download: name });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
@@ -102,14 +106,14 @@ export function mount(root, ctx) {
   }
   async function leave(btn) {
     const g = st.group, others = Object.keys(st.members).length > 1;
-    if (await confirmSheet(`Uscire da «${g.name}»?`, `Profilo e conteggi vengono con te. Le tue voci non si vedono più nel diario del gruppo; se rientri, tornano.${owner() && others ? ' Il gruppo passa a chi ne fa parte da più tempo.' : ''} Per rientrare serve il codice ${g.gid}: copialo prima di uscire.`, 'Esci dal gruppo'))
+    if (await confirmSheet(`Uscire da «${g.name}»?`, `Profilo e conteggi vengono con te. Le tue voci non si vedono più nel diario del gruppo; se rientri, tornano.${owner() && others ? ' Il gruppo passa a chi ne fa parte da più tempo.' : ''} Per rientrare serve il codice ${g.invite || g.gid}: copialo prima di uscire.`, 'Esci dal gruppo'))
       busy(btn, () => store.leaveGroup());
   }
 
   function changePassword() {
-    const [a, old] = password('Password attuale', 'current-password'), [b, p1] = password('Nuova password', 'new-password', { minlength: 6 }), [c, p2] = password('Ripeti la nuova', 'new-password');
+    const [a, old] = password('Password attuale', 'current-password'), [b, p1] = password('Nuova password', 'new-password', { minlength: 8 }), [c, p2] = password('Ripeti la nuova', 'new-password');
     formSheet('Cambia password', [a, b, c], 'Cambia password', async () => {
-      if (p1.value.length < 6) throw new Error('La nuova password deve avere almeno 6 caratteri');
+      if (p1.value.length < 8) throw new Error('La nuova password deve avere almeno 8 caratteri');
       if (p1.value !== p2.value) throw new Error('Le due password nuove non sono uguali');
       await store.changePassword(old.value, p1.value); toast('Password cambiata');
     });
@@ -130,7 +134,7 @@ export function mount(root, ctx) {
   const exportCsv = btn => busy(btn, async () => {
     const logs = await allMyLogs(store, st.uid);
     if (!logs.length) return toast('Non hai ancora niente da esportare');
-    await saveFile(`tronometro-${new Date().toLocaleDateString('sv-SE')}.csv`, 'text/csv', toCsv(logs));
+    if (await saveFile(`tronometro-${new Date().toLocaleDateString('sv-SE')}.csv`, 'text/csv', toCsv(logs)) === false) return;
     toast(logs.length === 1 ? 'Esportata 1 voce' : `Esportate ${logs.length} voci`);
   });
 
@@ -162,16 +166,16 @@ export function mount(root, ctx) {
     const on = !vibraOn(); localStorage.vibra = on ? '1' : '0'; vibra.setAttribute('aria-checked', String(on)); if (on) vibrate(30);
   } });
   const line = (text, fn, cls = '') => { const b = h('button.pr-line', { class: cls, onclick: () => fn(b) }, h('span.grow', null, text), icon('next', 18)); return b; };
-  const page = h('.page.pr-page', null, h('h1.pr-title', null, 'Profilo'), head,
+  const page = h('.page.pr-page', null, h('.scene.pr-scene', null, h('h1', null, 'Profilo'), head), installCard(() => st?.group?.invite),
     h('section.pr-sec', null, h('h2', null, 'Aspetto'), h('.pr-themes', { role: 'group', 'aria-label': 'Tema' }, tiles),
       h('.pr-mine', null, mineBtn, h('.pr-sliders', null, h('label.field', null, 'Tinta', hue), h('label.field', null, 'Intensità', chroma))),
       h('.seg', { role: 'group', 'aria-label': 'Chiaro o scuro' }, modes)),
     group,
     h('section.pr-sec', null, h('h2', null, 'App'), h('.panel.pr-lines', null,
-      h('.pr-line', { onclick: e => { if (e.target !== vibra) vibra.click(); } }, h('span.grow', { id: 'pr-vibra' }, 'Vibrazione'), vibra),
+      (window.TronoApp || navigator.vibrate) && h('.pr-line', { onclick: e => { if (e.target !== vibra) vibra.click(); } }, h('span.grow', { id: 'pr-vibra' }, 'Vibrazione'), vibra),
       line('Esporta i miei dati', exportCsv),
       !demo && line('Cambia password', changePassword), !demo && line('Esci dall’account', signOut), !demo && line('Elimina account', deleteAccount, 'danger'))),
-    h('p.small.muted.pr-ver', null, `Tronometro ${config.VERSION || config.APP_VERSION || '1.0'}${demo ? ', versione di prova: i dati restano in questo browser' : ''}`));
+    h('p.small.muted.pr-ver', null, `Tronometro ${config.VERSION || config.APP_VERSION || '1.0'}${demo ? ', versione di prova: i dati restano in questo browser' : '. Nomi, foto e commenti sono cifrati: li legge solo il gruppo.'}`));
   root.append(page); syncTheme();
 
   function drawHead() {
@@ -190,8 +194,12 @@ export function mount(root, ctx) {
     group.replaceChildren(
       h('.row', null, h('h2.grow', null, g.name), boss && h('button.icon-btn', { 'aria-label': 'Rinomina il gruppo', onclick: renameGroup }, icon('edit', 20))),
       h('.pr-invite', null, h('p.small', { id: 'pr-code-l' }, demo ? 'Gruppo di prova: con quello vero questo codice fa entrare gli amici' : 'Chi ha questo codice può entrare'),
-        h('p.pr-code.num', { 'aria-labelledby': 'pr-code-l' }, g.gid),
-        !demo && h('.row', null, h('button.btn.grow', { onclick: () => share(invite(g)) }, icon('share', 20), 'Invita amici'), h('button.btn.soft', { onclick: () => copy(g.gid) }, icon('copy', 20), 'Copia'))),
+        h('p.pr-code.num', { 'aria-labelledby': 'pr-code-l' }, (g.invite || g.gid).replace(/(.{4})(?=.)/g, '$1 ')),
+        !demo && h('.row', null, h('button.btn.grow', { onclick: () => share(invite(g)) }, icon('share', 20), 'Invita amici'), h('button.btn.soft', { onclick: () => copy(g.invite || g.gid) }, icon('copy', 20), 'Copia'))),
+      boss && (() => {
+        const sw = h('button.switch', { role: 'switch', 'aria-checked': String(!!g.locked), 'aria-labelledby': 'pr-lock', onclick: () => busy(sw, async () => { const on = !g.locked; await store.setLocked(on); toast(on ? 'Gruppo chiuso: non entra più nessuno' : 'Gruppo aperto a chi ha il codice'); }) });
+        return h('.pr-line', { onclick: e => { if (e.target !== sw) sw.click(); } }, h('span.grow', { id: 'pr-lock' }, 'Chiudi il gruppo', h('span.small.muted.pr-one', null, 'Accendilo quando siete tutti dentro')), sw);
+      })(),
       h('ul.pr-members', null, list.map(m => {
         const x = boss && m.uid !== st.uid && h('button.icon-btn.muted', { 'aria-label': 'Togli ' + m.name, onclick: () => removeMember(m, x) }, icon('close', 20));
         return h('li', null, h('a', { href: '#persona/' + m.uid }, avatar(m, 42), h('span.grow', null, h('b', null, m.name, m.uid === st.uid && h('span.muted', null, ' (tu)')), m.bio && h('span.small.muted.pr-one', null, m.bio)),
@@ -205,7 +213,7 @@ export function mount(root, ctx) {
       st = state; if (!st.uid || !st.gid) return;
       const m = me(), key = x => [x.uid, x.name, x.bio, x.color, photoSig(x.photo)];
       once('head', JSON.stringify(key(m)), drawHead);
-      once('group', JSON.stringify([st.group?.gid, st.group?.name, st.group?.owner, st.uid, Object.values(st.members || {}).map(key)]), drawGroup);
+      once('group', JSON.stringify([st.group?.locked, st.group?.invite, st.group?.gid, st.group?.name, st.group?.owner, st.uid, Object.values(st.members || {}).map(key)]), drawGroup);
     },
     destroy() { cancelAnimationFrame(frame); page.remove(); },
   };

@@ -1,10 +1,12 @@
 // Primo ingresso: account, poi gruppo, poi codice da girare agli amici.
 import { h, icon, poop, share, toast, busy } from '../ui.js';
 import { SITE_URL } from '../config.js';
+import { installCard } from '../installa.js';
 
-const invite = () => { try { return localStorage.invito || ''; } catch { return ''; } };
-const clearInvite = () => { try { localStorage.removeItem('invito'); } catch {} };
-export const inviteText = gid => `Entra nel mio gruppo su Tronometro: ${SITE_URL}#invito/${gid}\nCodice: ${gid}`;
+const invite = () => { try { return sessionStorage.invito || ''; } catch { return ''; } };
+const clean = t => t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16), pretty = t => clean(t).replace(/(.{4})(?=.)/g, '$1 ');
+const clearInvite = () => { try { sessionStorage.removeItem('invito'); } catch {} };
+export const inviteText = gid => `Entra nel mio gruppo su Tronometro: ${SITE_URL}scarica.html#invito/${gid}\nCodice: ${gid}`;
 
 export function mount(root, { store, go }) {
   let step = '', mode = 'nuovo', state, hold = false;
@@ -20,7 +22,7 @@ export function mount(root, { store, go }) {
 
   function account() {
     const name = h('input.input', { name: 'username', autocomplete: 'username', autocapitalize: 'words', maxlength: 24, required: true, spellcheck: 'false' });
-    const pass = h('input.input', { type: 'password', name: 'password', minlength: 6, maxlength: 64, required: true });
+    const pass = h('input.input', { type: 'password', name: 'password', minlength: 8, maxlength: 64, required: true });
     const eye = h('button.on-eye', { type: 'button', 'aria-pressed': 'false', onclick: () => {
       const on = pass.type === 'password';
       pass.type = on ? 'text' : 'password'; eye.textContent = on ? 'Nascondi' : 'Mostra'; eye.setAttribute('aria-pressed', on);
@@ -36,7 +38,7 @@ export function mount(root, { store, go }) {
       const neu = m === 'nuovo';
       nameHint.textContent = neu ? 'È quello che vedranno gli amici.' : '';
       nameHint.hidden = !neu;
-      passHint.textContent = neu ? 'Almeno 6 caratteri. Segnatela: se la dimentichi non si può recuperare.' : 'Se l’hai dimenticata non si può recuperare: serve un account nuovo.';
+      passHint.textContent = neu ? 'Almeno 8 caratteri. È anche la chiave dei tuoi dati: segnatela, se la perdi non si recupera.' : 'Se l’hai dimenticata non si può recuperare: serve un account nuovo.';
       pass.autocomplete = neu ? 'new-password' : 'current-password';
       send.textContent = neu ? 'Crea account' : 'Entra';
     }
@@ -45,7 +47,7 @@ export function mount(root, { store, go }) {
       e.preventDefault(); error.hidden = true;
       const n = name.value.trim();
       if (n.length < 2) { fail('Scrivi il tuo nome, almeno 2 lettere.'); return name.focus(); }
-      if (pass.value.length < 6) { fail('La password deve avere almeno 6 caratteri.'); return pass.focus(); }
+      if (pass.value.length < 8) { fail('La password deve avere almeno 8 caratteri.'); return pass.focus(); }
       busy(send, async () => { try { await (mode === 'nuovo' ? store.signUp(n, pass.value) : store.signIn(n, pass.value)); } catch (x) { fail(x.message || 'Qualcosa non va, riprova.'); } });
     } },
       h('.seg', { role: 'group', 'aria-label': 'Nuovo o già iscritto' }, tabs),
@@ -55,25 +57,27 @@ export function mount(root, { store, go }) {
     pass.id = 'on-pass';
     setMode(mode);
     return [
-      h('header.on-hero', null, h('.on-masc', null, poop('felice', 132)), h('h1', null, 'Tronometro'),
+      h('header.scene.on-hero', null, h('.on-masc', null, poop('felice', 150)), h('h1', null, 'Tronometro'),
         h('p', null, 'Tu premi il pulsante, lui tiene il conto. E si vede chi del gruppo è il più regolare.')),
-      invite() && h('p.on-invite', null, icon('check', 20), h('span', null, 'Invito pronto: dopo l’account entri nel gruppo ', h('b', null, invite()), '.')),
+      installCard(invite),
+      invite() && h('p.on-invite', null, icon('check', 20), h('span', null, 'Invito pronto: dopo l’account entri nel gruppo ', h('b', null, invite().replace(/(.{4})(?=.)/g, '$1 ')), '.')),
       form,
     ].filter(Boolean);
   }
 
   function gruppo() {
-    const code = h('input.input.on-code-in', { maxlength: 8, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', placeholder: '8 caratteri', value: invite(),
-      oninput: () => { const p = code.selectionStart; code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); code.setSelectionRange(p, p); } });
+    const code = h('input.input.on-code-in', { autocapitalize: 'characters', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '16 caratteri', value: pretty(invite()),
+      oninput: () => { const end = code.selectionStart === code.value.length; if (end) code.value = pretty(code.value); } });
     const title = h('input.input', { maxlength: 24, placeholder: 'Es. Quelli del calcetto', autocomplete: 'off' });
     const join = h('button.btn.wide', { type: 'submit' }, 'Entra nel gruppo');
     const create = h('button.btn.soft.wide', { type: 'submit' }, 'Crea il gruppo');
     return [
-      h('header.on-hero.on-small', null, poop('felice', 84), h('h1', null, `Ciao ${state.members?.[state.uid]?.name || ''}`.trim() + ', con chi giochi?')),
+      h('header.scene.on-hero.on-small', null, poop('felice', 96), h('h1', null, `Ciao ${state.members?.[state.uid]?.name || ''}`.trim() + ', con chi giochi?')),
       h('form.on-form', { onsubmit: e => {
         e.preventDefault();
-        if (code.value.length !== 8) { toast('Il codice ha 8 caratteri: controllalo.'); return code.focus(); }
-        busy(join, async () => { await store.joinGroup(code.value); clearInvite(); });
+        const c = clean(code.value);
+        if (c.length !== 16) { toast(`Il codice ha 16 caratteri, qui ce ne sono ${c.length}.`); return code.focus(); }
+        busy(join, async () => { await store.joinGroup(c); clearInvite(); });
       } }, h('h2', null, 'Hai un codice?'), h('label.field', null, 'Codice del gruppo', code), join),
       h('form.on-form.on-second', { onsubmit: e => {
         e.preventDefault();
@@ -90,10 +94,10 @@ export function mount(root, { store, go }) {
   }
 
   function codice() {
-    const gid = state.gid;
+    const gid = state.group?.invite || state.gid;
     return [
-      h('header.on-hero', null, poop('re', 120), h('h1', null, 'Il gruppo c’è, mancano gli amici'), h('p', null, 'Manda questo codice: chi lo usa entra subito.')),
-      h('.on-code', { 'aria-label': 'Codice ' + gid.split('').join(' ') }, h('span', null, gid.slice(0, 4)), h('span', null, gid.slice(4))),
+      h('header.scene.on-hero', null, poop('re', 130), h('h1', null, 'Il gruppo c’è, mancano gli amici'), h('p', null, 'Manda questo codice: chi lo usa entra subito.')),
+      h('.on-code', { 'aria-label': 'Codice ' + gid.split('').join(' ') }, gid.match(/.{1,4}/g).map(x => h('span', null, x))),
       h('.on-two', null,
         h('button.btn.soft', { onclick: async () => { try { await navigator.clipboard.writeText(gid); toast('Codice copiato'); } catch { toast('Non riesco a copiare: tieni premuto sul codice'); } } }, icon('copy', 20), 'Copia'),
         h('button.btn.soft', { onclick: () => share(inviteText(gid)) }, icon('share', 20), 'Condividi')),

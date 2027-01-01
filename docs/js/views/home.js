@@ -1,6 +1,6 @@
 // Home: il pulsante, i conteggi, gli amici di oggi, il cronometro.
-import { h, icon, poop, avatar, toast, vibrate, share, sheet, confirmSheet, fmtSecs, fmtTime, fmtDay } from '../ui.js';
-import { countFor, ranking, streak } from '../stats.js';
+import { h, icon, poop, poopMini, avatar, toast, vibrate, share, sheet, confirmSheet, fmtSecs, fmtTime, fmtDay } from '../ui.js';
+import { countFor, ranking, streak, dayCount, startOfWeek } from '../stats.js';
 import { openLogSheet } from './logsheet.js';
 import { inviteText } from './onboarding.js';
 
@@ -42,7 +42,7 @@ export function mount(root, ctx) {
   push.addEventListener('pointerdown', e => { if (e.button === 0) press(true); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) push.addEventListener(ev, () => press(false));
 
-  const last = h('.hm-last');
+  const last = h('.hm-last'), week7 = h('ol.hm-week');
   const clockBtn = h('button.btn.soft', { onclick: () => openTimer() }, icon('timer', 22), h('span', null, 'Cronometro'));
   const addBtn = h('button.btn.soft', { onclick: () => openLogSheet(ctx) }, icon('plus', 22), 'Dimenticata');
 
@@ -50,11 +50,12 @@ export function mount(root, ctx) {
   const friends = h('ul.hm-friends'), friendsBox = h('section.hm-sec', { hidden: true }, h('h2', null, 'Gli altri, oggi'), friends);
 
   const page = h('.page.hm-page', null,
-    h('header.hm-top', null, groupName, dateEl),
-    h('section.hm-count', { 'aria-label': 'I tuoi conteggi' }, h('.hm-today', null, big, h('.hm-side', null, h('span.hm-oggi', null, 'oggi'), streakEl)), h('ul.hm-rest', null, cells)),
-    h('.hm-stage', null, h('.hm-seat', null, push), last),
+    h('.scene.hm-scene', null, h('header.hm-top', null, groupName, dateEl),
+      h('.hm-today', { role: 'group', 'aria-label': 'Oggi' }, big, h('.hm-side', null, h('span.hm-oggi', null, 'oggi'), streakEl)),
+      h('.hm-stage', null, h('.hm-seat', null, h('.hm-hole', null, push)), last)),
     h('.hm-acts', null, clockBtn, addBtn),
-    race, goal, friendsBox);
+    h('section.panel.hm-count', { 'aria-label': 'I tuoi conteggi' }, h('ul.hm-rest', null, cells), week7, goal),
+    race, friendsBox);
   root.append(page);
 
   function rest() {
@@ -91,7 +92,7 @@ export function mount(root, ctx) {
   }
   async function record(extra, text = 'Registrata') {
     const at = Date.now(), before = lastAt;
-    lastAt = at; splash();
+    lastAt = at; splash(); plusOne();
     try {
       const id = await store.addLog({ at, type: 0, rating: 0, comment: '', place: '', secs: 0, ...extra });
       toast(text, { ms: 7000, action: 'Annulla', onAction: async () => {
@@ -101,6 +102,21 @@ export function mount(root, ctx) {
     } catch (e) { lastAt = before; toast(e.message || 'Non riesco a registrare, riprova'); return false; }
   }
 
+  function plusOne() {
+    if (calm.matches) return;
+    const p = h('span.hm-plus.num', { 'aria-hidden': 'true' }, '+1');
+    push.parentElement.append(p);
+    p.animate([{ transform: 'translate(-50%,0) scale(.4)', opacity: 0 }, { transform: 'translate(-50%,-70px) scale(1.15)', opacity: 1, offset: .35 }, { transform: 'translate(-50%,-150px) scale(1)', opacity: 0 }], { duration: 1000, easing: 'cubic-bezier(.2,.8,.3,1)' }).finished.finally(() => p.remove());
+  }
+  let weekSig = '';
+  function drawWeek(now) {
+    const from = startOfWeek(now), days = Array.from({ length: 7 }, (_, i) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + i));
+    const n = days.map(d => dayCount(state.years, me, d)), today = days.findIndex(d => d.toDateString() === now.toDateString()), sig = n.join() + today;
+    if (sig === weekSig) return; weekSig = sig;
+    week7.replaceChildren(...days.map((d, i) => h('li', { class: i === today ? 'hm-now' : i > today ? 'hm-next' : '', 'aria-label': `${d.toLocaleDateString('it-IT', { weekday: 'long' })}: ${n[i]}` },
+      h('span.hm-wd', null, d.toLocaleDateString('it-IT', { weekday: 'narrow' })), h('span.hm-dot', { class: n[i] ? 'hm-full-dot' : '' }, n[i] > 0 && poopMini(28), n[i] > 1 && h('b.num', null, n[i])))));
+  }
+
   // Pezzetti: una tela sopra tutto, creata al tocco e tolta alla fine
   function splash() {
     if (calm.matches) return;
@@ -108,7 +124,7 @@ export function mount(root, ctx) {
     const W = document.documentElement.clientWidth, H = innerHeight;
     cv.width = W * dpr; cv.height = H * dpr;
     document.body.append(cv);
-    const c = cv.getContext('2d'), css = getComputedStyle(push), col = ['--poop', '--poop-hi', '--poop-lo', '--accent'].map(x => css.getPropertyValue(x));
+    const c = cv.getContext('2d'), css = getComputedStyle(push), col = ['--poop', '--poop-hi', '--poop-lo', '--sun'].map(x => css.getPropertyValue(x));
     const blob = new Path2D('M-3-9Q1-10 1-14Q6-11 4-6Z');
     for (const [y, rx, ry] of [[-5, 5, 4], [0.5, 8, 4.5], [6.5, 11, 5]]) { blob.moveTo(rx, y); blob.ellipse(0, y, rx, ry, 0, 0, 7); }
     const x0 = r.left + r.width / 2, y0 = r.top + r.height * .42;
@@ -189,7 +205,7 @@ export function mount(root, ctx) {
     const r = ranking(state, 'settimana', now).filter(x => state.members[x.uid]), mine = r.find(x => x.uid === me)?.count || 0;
     const others = r.filter(x => x.uid !== me).sort((a, b) => b.count - a.count), best = others[0], name = best && state.members[best.uid].name;
     let who = null, title, sub, act = () => go('#classifica');
-    if (!best) { title = 'Da solo vinci facile'; sub = 'Invita gli amici con il codice'; act = () => share(inviteText(state.gid)); }
+    if (!best) { title = 'Da solo vinci facile'; sub = 'Invita gli amici con il codice'; act = () => share(inviteText(state.group?.invite || state.gid)); }
     else if (!best.count && !mine) { title = 'Settimana ancora a zero'; sub = 'Chi segna per primo va in testa'; }
     else if (mine > best.count) { who = state.members[me]; title = 'In testa ci sei tu'; sub = `${mine - best.count} sopra ${name}, questa settimana`; }
     else if (mine === best.count) { who = state.members[best.uid]; title = `Pari con ${name}`; sub = `${mine} a testa questa settimana`; }
@@ -224,7 +240,7 @@ export function mount(root, ctx) {
       const st = streak(s.years, me, now) || 0;
       const txt = st > 1 ? `${st} giorni di fila` : st === 1 ? '1 giorno di fila' : 'Serie da iniziare';
       if (streakEl.dataset.t !== txt) { streakEl.dataset.t = txt; streakEl.classList.toggle('hm-hot', st > 1); streakEl.replaceChildren(icon('flame', 20), txt); }
-      drawLast(); drawRace(now); drawGoal(week); drawFriends(now); clockLabel(); rest();
+      drawLast(); drawWeek(now); drawRace(now); drawGoal(week); drawFriends(now); clockLabel(); rest();
       first = false;
     },
     destroy() { timer?.close(); clearInterval(clockLoop); page.remove(); },

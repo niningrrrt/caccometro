@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prove di sicurezza</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:20px;color:#1d2433;background:#fff}li{margin:3px 0}.no{color:#b00020;font-weight:700}@media (prefers-color-scheme:dark){body{background:#14161c;color:#e8eaf0}.no{color:#ff8a8a}}</style>
+</head>
+<body>
+<h1>Prove di sicurezza</h1>
+<p>Prova la cifratura vera dell'app su questo dispositivo, con dati inventati. Non manda niente a nessuno.</p>
+<p id="esito" role="status">In corso…</p>
+<ol id="lista"></ol>
+<script type="module">
+import { ABC, ROUNDS, randomCode, toB64, toB64url, fromB64, mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, vault } from './js/crypto.js';
+import { cleanCode, newCode, nameKey, normLog, normMember, normYear, okId } from './js/logic.js';
+let good = 0, bad = 0;
+const ok = (c, name) => { c ? good++ : bad++; const li = document.createElement('li'); li.textContent = (c ? 'ok: ' : 'FALLITO: ') + name; if (!c) li.className = 'no'; document.getElementById('lista').append(li); };
+const rejects = async p => { try { await p; return false; } catch { return true; } }, throws = f => { try { f(); return false; } catch { return true; } };
+const start = performance.now();
+try {
+  // Vettore noto di PBKDF2-SHA256 (RFC 7914): il motore del browser calcola giusto
+  const e = new TextEncoder(), base = await crypto.subtle.importKey('raw', e.encode('passwd'), 'PBKDF2', false, ['deriveBits']);
+  ok([...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: e.encode('salt'), iterations: 1 }, base, 256))].map(b => b.toString(16).padStart(2, '0')).join('').startsWith('55ac046e56e3089fec1691c22544b605'), 'PBKDF2 dà il risultato ufficiale');
+  ok(ROUNDS === 600000, '600.000 giri');
+
+  // Codici
+  const n = 62000, count = {}; for (const c of randomCode(n)) count[c] = (count[c] || 0) + 1;
+  const chi = [...ABC].reduce((s, c) => s + ((count[c] || 0) - n / 31) ** 2 / (n / 31), 0);
+  ok(Object.keys(count).length === 31 && chi < 74, `i 31 simboli escono con la stessa frequenza (chi quadro ${chi.toFixed(1)}, limite 74)`);
+  ok(new Set(Array.from({ length: 5000 }, newCode)).size === 5000, '5000 codici tutti diversi');
+  const code = newCode();
+  ok(code.length === 16 && cleanCode(' ' + code.toLowerCase().replace(/(.{4})/g, '$1-') + ' ') === code && cleanCode('https://x.it/#invito/' + code) === code, 'codice letto con spazi, trattini, minuscole e dal link');
+  ok(throws(() => cleanCode(code.slice(1))) && throws(() => cleanCode(code.slice(1) + '0')) && throws(() => cleanCode('')), 'codici corti o con simboli vietati rifiutati');
+
+  // Gruppo
+  const gid = code.slice(0, 8), secret = code.slice(8), t = performance.now(), { key, proof } = await groupKeys(gid, secret), ms = Math.round(performance.now() - t);
+  ok(true, `chiave di gruppo calcolata in ${ms} ms`);
+  const again = await groupKeys(gid, secret), wrong = await groupKeys(gid, randomCode(8)), other = await groupKeys(randomCode(8), secret), where = ['log.comment', gid, 'log1', 'uid1'];
+  const text = 'Perché no? 💩 "ciao"\n<b>', s = await sealText(key, text, where);
+  ok(await openText(again.key, s, where) === text, 'giro completo: cifra e decifra, anche su un altro dispositivo');
+  ok(!s.includes('ciao') && /^1\.[\w-]+$/.test(s), 'il testo cifrato non contiene il testo');
+  ok(await openText(wrong.key, s, where) === null, 'segreto sbagliato: non si apre'); ok(await openText(other.key, s, where) === null, 'stesso segreto ma altro gruppo: non si apre');
+  for (const [i, w] of ['tipo di campo', 'gruppo', 'log', 'persona'].entries()) { const moved = [...where]; moved[i] += 'x'; ok(await openText(again.key, s, moved) === null, `testo spostato (${w}): non si apre`); }
+  const bytes = fromB64(s.slice(2)); let all = true; for (const i of [0, 11, 12, bytes.length - 1]) { const b = bytes.slice(); b[i] ^= 1; if (await openText(again.key, '1.' + toB64url(b), where) !== null) all = false; }
+  ok(all, 'un bit cambiato in qualunque punto: non si apre');
+  ok((await Promise.all([null, undefined, 7, {}, '1.', '2.' + s.slice(2), 'x'.repeat(99999)].map(x => openText(key, x, where)))).every(x => x === null), 'valori assurdi: nessun errore, solo vuoto');
+  ok(await sealText(key, '', where) === '' && await openText(key, '', where) === '', 'testo vuoto resta vuoto');
+  const many = await Promise.all(Array.from({ length: 3000 }, () => sealText(key, 'x', where)));
+  ok(new Set(many.map(x => x.slice(2, 18))).size === 3000, 'IV mai ripetuto in 3000 cifrature');
+  ok((await sealText(key, 'a', where)).length === (await sealText(key, 'a'.repeat(63), where)).length, 'la lunghezza vera non si vede');
+  ok((await sealText(key, '€'.repeat(24), where)).length <= 220 && (await sealText(key, '€'.repeat(160), where)).length <= 730 && (await sealText(key, '€'.repeat(280), where)).length <= 1240, 'i testi più lunghi stanno nei limiti delle regole');
+  ok(/^[\w-]{43}$/.test(proof) && proof === again.proof && proof !== wrong.proof, 'prova d’ingresso giusta e diversa per ogni segreto');
+
+  // Foto
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); for (let i = 0; i < 400; i++) { x.fillStyle = `hsl(${i * 7} 70% 50%)`; x.fillRect(i * 37 % 256, i * 53 % 256, 30, 30); }
+  const jpg = c.toDataURL('image/jpeg', .7), f = await sealPhoto(key, jpg, ['membro.photo', gid, 'u']);
+  ok(await openPhoto(again.key, f, ['membro.photo', gid, 'u']) === jpg && f.length < jpg.length + 60, 'foto identica dopo il giro completo, senza pesare di più');
+  const big = new Uint8Array(44980); big.set([255, 216, 255]); ok((await sealPhoto(key, 'data:image/jpeg;base64,' + toB64(big), ['f'])).length <= 60100, 'la foto più grande sta nei limiti delle regole');
+  ok(await rejects(sealPhoto(key, 'data:image/svg+xml;base64,PHN2Zz4=', ['f'])) && await rejects(sealPhoto(key, 'data:image/jpeg;base64,PHN2Zz4=', ['f'])), 'finte foto rifiutate');
+
+  // Password
+  const mail = await mailFor(nameKey('Nicolò R')), t2 = performance.now(), a = await passwordKeys(mail, 'password-di-prova'), ms2 = Math.round(performance.now() - t2), b = await passwordKeys(mail, 'password-di-prova'), z = await passwordKeys(mail, 'password-di-prove'), y = await passwordKeys(await mailFor('altro'), 'password-di-prova');
+  ok(mail === await mailFor(nameKey('nicolo r')) && /^[0-9a-f]{40}@/.test(mail) && !/nicol/i.test(mail), 'indirizzo di accesso senza nome leggibile');
+  ok(/^[\w-]{43}$/.test(a.access) && a.access === b.access && a.access !== z.access && a.access !== y.access, `a Firebase arriva un derivato, diverso per password e per persona (${ms2} ms)`);
+  const box = await sealText(a.custody, secret, ['mio.segreto', 'u', gid]);
+  ok(await openText(b.custody, box, ['mio.segreto', 'u', gid]) === secret && await openText(z.custody, box, ['mio.segreto', 'u', gid]) === null, 'la custodia si apre solo con la password giusta');
+  const fromAccess = await crypto.subtle.importKey('raw', fromB64(a.access), 'AES-GCM', false, ['decrypt']);
+  ok(await openText(fromAccess, box, ['mio.segreto', 'u', gid]) === null, 'ciò che vede Firebase non apre la custodia');
+
+  // Portachiavi
+  const id = 'prova|' + randomCode(8); await vault.put(id, a.custody);
+  const db = await new Promise((yes, no) => { const r = indexedDB.open('tronometro-chiavi'); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+  const raw = await new Promise((yes, no) => { const r = db.transaction('chiavi').objectStore('chiavi').get(id); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }); db.close();
+  ok(raw instanceof CryptoKey && !raw.extractable && await openText(raw, box, ['mio.segreto', 'u', gid]) === secret, 'custodia riletta da IndexedDB: funziona e non è estraibile');
+  ok(await rejects(crypto.subtle.exportKey('raw', raw)) && await rejects(crypto.subtle.exportKey('jwk', key)), 'esportare le chiavi è impossibile');
+  await vault.drop('prova|'); ok(await vault.get(id) === undefined, 'chiave cancellata dal portachiavi');
+
+  // Dati ostili
+  ok(!okId('__proto__') && !okId('constructor') && !okId('a/b') && okId('Abc123'), 'identificativi pericolosi scartati');
+  const l = normLog('l1', JSON.parse('{"uid":"u1","at":1700000000000,"rating":99,"place":"<b>","secs":-5,"comment":{"a":1},"reactions":{"__proto__":"😂","u2":"<img>","u3":"😂"}}'));
+  ok(l.rating === 5 && l.place === '' && l.secs === 0 && l.comment === '' && JSON.stringify(l.reactions) === '{"u3":"😂"}' && normLog('l1', { uid: 'u1', at: 'x' }) === null, 'log ostile ripulito');
+  const m = normMember('u1', { name: 'a\u202Eb', photo: 'data:image/jpeg;base64,AA" onerror="x', color: 'red', goal: NaN }); ok(m.name === 'ab' && m.photo === '' && m.color === 0 && m.goal === 0, 'profilo ostile ripulito');
+  ok(JSON.stringify(normYear({ uid: 'u1', year: 2027, days: { '1332': 1, '0229': 2 }, hours: { 24: 1, 23: 1 }, types: 'x' })) === '{"uid":"u1","year":2027,"total":0,"secs":0,"timed":0,"ratingSum":0,"rated":0,"days":{"0229":2},"types":{},"hours":{"23":1},"places":{}}', 'contatori ostili ripuliti');
+} catch (e) { ok(false, 'errore imprevisto: ' + e.message); }
+document.getElementById('esito').textContent = `${good} ok / ${bad} falliti in ${((performance.now() - start) / 1000).toFixed(1)} secondi`;
+document.title = bad ? 'FALLITO' : 'Prove ok';
+</script>
+</body>
+</html>

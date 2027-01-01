@@ -1,6 +1,6 @@
 // Diario: il feed del gruppo, dal piu' recente.
 import { h, icon, poop, avatar, busy, toast, vibrate, TYPES, PLACES, REACTIONS, fmtSecs, fmtTime, fmtDay } from '../ui.js';
-import { openLogSheet } from './logsheet.js';
+import { openLogSheet, typeArt } from './logsheet.js';
 
 const WINDOW = 60, PAGE = 30, EX = { name: 'Ex membro', color: 60 };
 const dayKey = ms => { const d = new Date(ms); return d.getFullYear() * 1e4 + d.getMonth() * 100 + d.getDate(); };
@@ -40,7 +40,7 @@ export function mount(root, ctx) {
   const feed = h('.di-feed');
   const more = h('button.btn.soft.wide', { hidden: true, onclick: () => busy(more, loadMore) }, 'Carica altre');
   const end = h('p.di-end.muted.small', { hidden: true }, 'Sei arrivato all’inizio del diario.');
-  const page = h('.page.di-page', null, h('h1', null, 'Diario'), filters, feed, more, end);
+  const page = h('.page.di-page', null, h('header.scene.di-scene', null, h('h1', null, 'Diario'), filters), feed, more, end);
   root.append(page);
 
   const who = uid => st.members?.[uid] || EX;
@@ -84,7 +84,7 @@ export function mount(root, ctx) {
 
   function details(l) {
     const d = [];
-    if (l.type) d.push(h('span.di-type', null, TYPES[l.type]));
+    if (l.type) d.push(h('span.di-type', null, typeArt(l.type, 34), TYPES[l.type]));
     if (l.rating) d.push(h('span.di-rate', { role: 'img', 'aria-label': `Voto ${l.rating} su 5` }, [1, 2, 3, 4, 5].map(n => h(n <= l.rating ? 'i.on' : 'i'))));
     if (l.place) d.push(h('span', null, PLACES[l.place] || l.place));
     if (l.secs) d.push(h('span.di-secs', null, icon('timer', 16), fmtSecs(l.secs)));

@@ -10,6 +10,8 @@
 // };
 export const firebase = null;
 
+export const VERSION = '2.0';
+
 // Indirizzi ricavati da dove gira il sito (cartella docs/), cosi' valgono ovunque.
 export const SITE_URL = new URL('../', import.meta.url).href;
 export const APK_URL = new URL('Tronometro.apk', SITE_URL).href;

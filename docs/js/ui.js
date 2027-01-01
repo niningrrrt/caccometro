@@ -18,6 +18,7 @@ export function h(tag, props, ...kids) {
 const fromSvg = s => new DOMParser().parseFromString(s, 'image/svg+xml').documentElement;
 
 const ICONS = {
+  addhome: '<rect x="4.5" y="4.5" width="15" height="15" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/>',
   home: '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5H9v5H5a1 1 0 0 1-1-1z"/>',
   trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.2 4.6 3.7 5M16 6h3.500c0 3-1.2 4.6-3.7 5M12 14v4M8.5 20h7"/>',
   book: '<path d="M5 5.500A1.5 1.5 0 0 1 6.5 4H19v13H6.500A1.5 1.5 0 0 0 5 18.500zM5 18.500A1.5 1.5 0 0 0 6.5 20H19M9 8.500h6"/>',
@@ -35,17 +36,29 @@ const ICONS = {
 };
 export const icon = (n, size = 24) => fromSvg(`<svg xmlns="${SVG}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`);
 
+let serial = 0;
 /** Mascotte. mood: felice | dorme | re | sforzo | triste */
 export function poop(mood = 'felice', size = 120) {
-  const eye = (x) => mood === 'dorme' ? `<path d="M${x - 7} 79q7 6 14 0" class="l"/>` : mood === 'sforzo' ? `<path d="M${x - 6} ${x < 60 ? 73 : 79}l12 ${x < 60 ? 6 : -6}M${x - 6} ${x < 60 ? 85 : 79}l12 ${x < 60 ? -6 : 6}" class="l"/>`
-    : `<ellipse cx="${x}" cy="78" rx="8" ry="9.5" fill="#fff"/><circle cx="${x + 1}" cy="${mood === 'triste' ? 81 : 78}" r="4.5" fill="#2b1a12"/><circle cx="${x + 2.6}" cy="${mood === 'triste' ? 79 : 76}" r="1.5" fill="#fff"/>`;
-  const mouth = { felice: '<path d="M49 92q11 13 22 0z" fill="#2b1a12"/>', re: '<path d="M49 92q11 13 22 0z" fill="#2b1a12"/>', dorme: '<ellipse cx="60" cy="95" rx="3.5" ry="4.5" fill="#2b1a12"/>', sforzo: '<path d="M50 96q3-5 6 0t6 0 6 0" class="l"/>', triste: '<path d="M52 98q8-8 16 0" class="l"/>' }[mood] || '';
-  const crown = mood === 're' ? '<path d="m42 24-4-20 12 9L60 0l10 13 12-9-4 20z" fill="var(--gold)"/>' : '';
-  return fromSvg(`<svg xmlns="${SVG}" width="${size}" height="${size}" viewBox="0 0 120 120" role="img" aria-label="Mascotte"><style>.l{fill:none;stroke:#2b1a12;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}</style>
-<path d="M62 12c10 5 17 13 14 23 10 2 16 11 12 21 11 3 16 12 13 21 9 4 12 11 11 18-1 11-12 17-26 17H34C20 112 9 106 8 95c-1-8 4-15 12-18-3-10 3-19 13-21-3-10 3-18 13-20 9-3 18-10 16-24z" fill="var(--poop)"/>
-<path d="M33 56c10 7 34 8 55 0 1 3 1 6-1 9-18 7-38 6-52-1-2-2-3-5-2-8zM20 77c6 5 12 7 19 8-9 3-17 1-21-3zM101 77c-5 5-12 7-19 8 9 3 17 1 21-3z" fill="var(--poop-lo)" opacity=".55"/>
-<path d="M46 42c5-4 13-6 18-12M21 93c1-4 3-6 6-8" fill="none" stroke="var(--poop-hi)" stroke-width="5" stroke-linecap="round"/>${eye(46)}${eye(74)}${mouth}${crown}</svg>`);
+  const k = 'po' + ++serial, D = '#2b1710', ink = `fill="none" stroke="${D}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"`;
+  const eye = (x, d) => mood === 'dorme' ? `<path d="M${x - 8} 68q8 7 16 0" ${ink}/>`
+    : mood === 'sforzo' ? `<path d="${d < 0 ? `M${x - 7} 62l13 6-13 6` : `M${x + 7} 62l-13 6 13 6`}" ${ink}/>`
+    : `<g class="po-eye"><ellipse cx="${x}" cy="67" rx="11" ry="12.5" fill="#fff"/><circle cx="${x - d * 1.5}" cy="${mood === 'triste' ? 71 : 68}" r="7.2" fill="${D}"/><circle cx="${x - d * 1.5 + 2.6}" cy="${mood === 'triste' ? 68 : 65}" r="2.6" fill="#fff"/><circle cx="${x - d * 1.5 - 2.6}" cy="${mood === 'triste' ? 74 : 71}" r="1.3" fill="#fff"/></g>${mood === 'triste' ? `<path d="M${x - 9 * -d} 50l${-d * 13} 4" ${ink}/>` : ''}`;
+  const smile = `<path d="M47 85q13 3 26 0c1 9-5 15-13 15s-14-6-13-15z" fill="${D}"/><path d="M52 95q8-6 16 0c-2 3-5 5-8 5s-6-2-8-5z" fill="#ff7d76"/>`;
+  const mouth = { felice: smile, re: smile, dorme: `<ellipse cx="60" cy="90" rx="4.5" ry="5.5" fill="${D}"/>`, sforzo: `<path d="M48 92q4-6 8 0t8 0 8 0" ${ink}/>`, triste: `<path d="M50 95q10-9 20 0" ${ink}/>` }[mood] || smile;
+  const more = mood === 're' ? `<path d="M38 26 33 3l14 9L60-4l13 16 14-9-5 23q-22 7-44 0z" fill="url(#${k}g)" stroke="var(--sun-lo)" stroke-width="1.5" stroke-linejoin="round"/><circle cx="60" cy="18" r="3.6" fill="#ef5964"/><circle cx="46" cy="18.5" r="2.3" fill="#fff"/><circle cx="74" cy="18.5" r="2.3" fill="#fff"/>`
+    : mood === 'dorme' ? `<g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path class="po-z" d="M90 34h9l-9 11h9"/><path class="po-z" d="M103 15h11l-11 13h11"/></g>`
+    : mood === 'sforzo' ? '<path d="M96 42c5 7 7 10 7 14a7 7 0 0 1-14 0c0-4 2-7 7-14z" fill="#8fd6ff"/><path d="M93 56a3 3 0 0 0 3 3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>' : '';
+  const grad = (n, a, b) => `<linearGradient id="${k}${n}" x1=".25" y1="0" x2=".7" y2="1"><stop offset="0" style="stop-color:var(${a})"/><stop offset="1" style="stop-color:var(${b})"/></linearGradient>`;
+  const f = `fill="url(#${k}a)"`, sh = 'fill="var(--poop-lo)" opacity=".5"';
+  return fromSvg(`<svg xmlns="${SVG}" width="${size}" height="${size}" viewBox="0 0 120 120" overflow="visible" role="img" aria-label="Mascotte"><defs>${grad('a', '--poop-hi', '--poop')}${grad('g', '--sun-hi', '--sun')}</defs>
+<path d="M30 70C14 70 6 82 7 95c1 12 12 19 27 19h52c15 0 26-7 27-19 1-13-7-25-23-25z" ${f}/><path d="M7.500 91c-.8 14 11 23 26.500 23h52c15.500 0 27.300-9 26.500-23-4 9-13 13-26.500 13H34C20.500 104 11.500 100 7.500 91z" ${sh}/>
+<path d="M20 75c10 10 70 10 80 0 4 4-8 13-40 13S16 79 20 75z" ${sh}/><path d="M36 41c-14 0-21 11-18 22 3 11 16 17 42 17s39-6 42-17c3-11-4-22-18-22z" ${f}/>
+<path d="M33 48c8 9 46 9 54 0 4 3-5 11-27 11S29 51 33 48z" ${sh}/><path d="M60 7c13 5 22 15 18 27 9 3 11 12 4 17-8 5-36 5-44 0-8-6-2-17 8-19C57 30 64 20 60 7z" ${f}/>
+<path d="M45 41c6-4 15-6 20-13M26 58c0-4 2-7 5-9M15 90c0-4 2-7 5-9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".34"/>
+<ellipse cx="29" cy="85" rx="7.5" ry="4.5" fill="#ff7d76" opacity=".55"/><ellipse cx="91" cy="85" rx="7.5" ry="4.5" fill="#ff7d76" opacity=".55"/>${eye(43, -1)}${eye(77, 1)}${mouth}${more}</svg>`);
 }
+/** Sagoma piccola, senza faccia. */
+export const poopMini = (size = 28) => fromSvg(`<svg xmlns="${SVG}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true"><path d="M30 70C14 70 6 82 7 95c1 12 12 19 27 19h52c15 0 26-7 27-19 1-13-7-25-23-25z" fill="var(--poop)"/><path d="M36 41c-14 0-21 11-18 22 3 11 16 17 42 17s39-6 42-17c3-11-4-22-18-22z" fill="var(--poop-hi)"/><path d="M60 7c13 5 22 15 18 27 9 3 11 12 4 17-8 5-36 5-44 0-8-6-2-17 8-19C57 30 64 20 60 7z" fill="var(--poop)"/></svg>`);
 
 export function avatar(m, size = 44) {
   const a = h('span.avatar', { style: { width: size + 'px', height: size + 'px', 'font-size': size * .42 + 'px', '--ah': m?.color ?? 50 }, 'aria-hidden': 'true' });
@@ -100,10 +113,11 @@ export function setTheme(patch) { localStorage.tema = JSON.stringify({ ...getThe
 export function applyTheme() {
   const t = getTheme(), r = document.documentElement, isDark = t.mode === 'dark' || (t.mode === 'auto' && dark.matches);
   r.style.setProperty('--h', t.h); r.style.setProperty('--c', t.c); r.dataset.mode = isDark ? 'dark' : 'light';
-  const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(r).backgroundColor; c.fillRect(0, 0, 1, 1);
-  const hex = '#' + [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join('');
-  let m = document.querySelector('meta[name=theme-color]'); if (!m) document.head.append(m = h('meta', { name: 'theme-color' })); m.content = hex;
-  try { window.TronoApp?.theme(hex, isDark); } catch {}
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const hex = css => { c.fillStyle = css; c.fillRect(0, 0, 1, 1); return '#' + [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join(''); };
+  const top = hex(getComputedStyle(r).backgroundColor), low = hex(getComputedStyle(document.body).backgroundColor);
+  let m = document.querySelector('meta[name=theme-color]'); if (!m) document.head.append(m = h('meta', { name: 'theme-color' })); m.content = top;
+  try { const T = window.TronoApp; if (T?.barre) T.barre(top, low, isDark); else T?.theme(low, isDark); } catch {}
 }
 dark.addEventListener('change', applyTheme);
 

@@ -1,9 +1,9 @@
 // Magazzino di prova: tutto in localStorage, niente rete.
-// ?demo        -> gia' entrato come "Ale" (password demo123), gruppo finto TRPPA234
-// ?demo=nuovo  -> da zero a ogni caricamento, solo in memoria; per provare "entra con codice" usa TRPPA234
-import { emptyState, LOG_PAGE, report, cleanName, nameKey, checkPassword, newCode, cleanCode, colorFrom, cleanProfile, cleanLog, patchLog, delta, addDelta, normYear, normMember, normLog, heir } from './logic.js';
+// ?demo        -> gia' entrato come "Ale" (password demo123), gruppo finto, invito TRPPA234PRVA5678
+// ?demo=nuovo  -> da zero a ogni caricamento, solo in memoria; per provare "entra con codice" usa TRPPA234PRVA5678
+import { emptyState, LOG_PAGE, report, cleanName, nameKey, checkPassword, cleanEmoji, newCode, cleanCode, colorFrom, cleanProfile, cleanLog, patchLog, delta, addDelta, normYear, normMember, normLog, heir } from './logic.js';
 
-const KEY = 'demo.db', DAY = 864e5, CODE = 'TRPPA234';
+const KEY = 'demo.db', DAY = 864e5, CODE = 'TRPPA234', SECRET = 'PRVA5678';
 const fresh = new URLSearchParams(location.search).get('demo') === 'nuovo';
 let db, emit = () => {}, warned = false;
 
@@ -42,8 +42,8 @@ function fillDays(g, from, people) {
   g.filled = today; sortLogs(g);
 }
 function seed() {
-  const start = midnight(-243), d = { v: 1, me: fresh ? null : 'io', users: {}, groups: {} };
-  const people = fresh ? PEOPLE.slice(1) : PEOPLE, g = d.groups[CODE] = { info: { name: 'I Regolari', owner: people[0].uid, createdAt: start.getTime(), banned: [] }, members: {}, years: {}, logs: [] };
+  const start = midnight(-243), d = { v: 2, me: fresh ? null : 'io', users: {}, groups: {} };
+  const people = fresh ? PEOPLE.slice(1) : PEOPLE, g = d.groups[CODE] = { secret: SECRET, info: { name: 'I Regolari', owner: people[0].uid, createdAt: start.getTime(), banned: [], locked: false }, members: {}, years: {}, logs: [] };
   people.forEach((p, i) => {
     const prof = { name: p.name, photo: '', color: p.color, bio: p.bio, goal: p.goal };
     d.users[p.uid] = { ...prof, key: nameKey(p.name), pass: hash('demo123'), gid: CODE, saved: {} };
@@ -56,7 +56,7 @@ function load() {
   if (fresh) return seed();
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d?.v === 1 && d.users && d.groups && (!d.me || d.users[d.me])) {
+    if (d?.v === 2 && d.users && d.groups && (!d.me || d.users[d.me])) {
       const g = d.groups[CODE], today = dayNo(new Date());
       if (g?.filled < today) fillDays(g, g.filled + 1, PEOPLE.filter(p => p.uid !== 'io' && g.members[p.uid]));
       return d;
@@ -66,7 +66,7 @@ function load() {
 }
 
 // --- Attrezzi
-const hash = s => { let a = 5381; for (const c of String(s)) a = Math.imul(a, 33) ^ c.codePointAt(0); return a >>> 0; }; // solo per la prova, non e' sicurezza
+const hash = s => { let a = 5381; for (const c of String(s)) a = Math.imul(a, 33) ^ c.codePointAt(0); return a & 0xffff; }; // solo 16 bit apposta: da qui non si risale alla password
 const sortLogs = g => g.logs.sort((a, b) => b.at - a.at);
 function bump(g, uid, inc) {
   for (const y in inc) { const id = `${uid}_${y}`, doc = addDelta(g.years[id] ?? normYear({ uid, year: +y }), inc[y]); if (doc.total > 0) g.years[id] = doc; else delete g.years[id]; }
@@ -86,7 +86,7 @@ function build() {
   s.uid = db.me;
   const g = db.groups[u.gid];
   if (!g) { s.members[s.uid] = normMember(s.uid, u); return s; }
-  s.gid = u.gid; s.group = structuredClone({ gid: u.gid, ...g.info });
+  s.gid = u.gid; s.group = structuredClone({ gid: u.gid, ...g.info, invite: u.gid + g.secret });
   for (const id in g.members) s.members[id] = normMember(id, g.members[id]);
   for (const id in g.years) if (s.members[g.years[id].uid]) s.years[id] = normYear(g.years[id]);
   s.logs = g.logs.filter(l => s.members[l.uid]).slice(0, LOG_PAGE).map(l => normLog(l.id, l));
@@ -123,7 +123,7 @@ export const store = {
   signUp(name, password) {
     name = cleanName(name); const key = nameKey(name); checkPassword(password);
     if (byKey(key)) fail('Nome già preso: scegline un altro');
-    const uid = 'u' + newCode();
+    const uid = 'u' + newCode().slice(8);
     db.users[uid] = { name, photo: '', color: colorFrom(name), bio: '', goal: 0, key, pass: hash(password), gid: null, saved: {} };
     db.me = uid; save();
   },
@@ -138,19 +138,22 @@ export const store = {
     delete db.users[uid]; db.me = null; save();
   },
   createGroup(name) {
-    user(); name = cleanName(name, 'gruppo'); const gid = newCode();
-    db.groups[gid] = { info: { name, owner: db.me, createdAt: Date.now(), banned: [] }, members: {}, years: {}, logs: [] };
+    user(); name = cleanName(name, 'gruppo'); const code = newCode(), gid = code.slice(0, 8);
+    db.groups[gid] = { secret: code.slice(8), info: { name, owner: db.me, createdAt: Date.now(), banned: [], locked: false }, members: {}, years: {}, logs: [] };
     move(gid); save(); return gid;
   },
   joinGroup(code) {
-    code = cleanCode(code); const u = user(), g = db.groups[code];
-    if (u.gid === code) fail('Sei già in questo gruppo');
+    code = cleanCode(code); const gid = code.slice(0, 8), u = user(), g = db.groups[gid];
+    if (u.gid === gid) fail('Sei già in questo gruppo');
     if (!g) fail('Nessun gruppo con questo codice');
+    if (g.secret !== code.slice(8)) fail('Codice sbagliato: ricontrolla le ultime 8 lettere');
+    if (g.info.locked) fail('Il gruppo è chiuso: chiedi al capo di riaprirlo');
     if (g.info.banned.includes(db.me)) fail('Il capo del gruppo ti ha tolto: non puoi rientrare');
-    move(code); save(); return code;
+    move(gid); save(); return gid;
   },
   leaveGroup() { group(); move(null); save(); },
   renameGroup(name) { const g = group(); if (g.info.owner !== db.me) fail('Può farlo solo il capo del gruppo'); g.info.name = cleanName(name, 'gruppo'); save(); },
+  setLocked(on) { const g = group(); if (g.info.owner !== db.me) fail('Può farlo solo il capo del gruppo'); g.info.locked = !!on; save(); },
   removeMember(uid) {
     const g = group(); if (g.info.owner !== db.me) fail('Può farlo solo il capo del gruppo');
     if (uid === db.me) fail('Per uscire usa "Esci dal gruppo"');
@@ -158,12 +161,12 @@ export const store = {
     const me = db.me; db.me = uid; move(null); db.me = me; g.info.banned.push(uid); save();
   },
   addLog(data = {}) {
-    const g = group(), log = { id: 'l' + newCode() + newCode(), uid: db.me, ...cleanLog({ ...data, tz: undefined }), reactions: {} };
+    const g = group(), log = { id: 'l' + newCode(), uid: db.me, ...cleanLog({ ...data, tz: undefined }), reactions: {} };
     put(g, log); sortLogs(g); save(); return log.id;
   },
   updateLog(id, patch) { const [g, l] = ownLog(id), n = patchLog(l, patch); bump(g, l.uid, delta(l, n)); Object.assign(l, n); sortLogs(g); save(); },
   deleteLog(id) { const [g, l] = ownLog(id); bump(g, l.uid, delta(l, null)); g.logs.splice(g.logs.indexOf(l), 1); save(); },
-  react(id, emoji) { const l = group().logs.find(x => x.id === id); if (!l) fail('Questa cacca non esiste più'); if (emoji) l.reactions[db.me] = emoji; else delete l.reactions[db.me]; save(); },
+  react(id, emoji) { emoji = cleanEmoji(emoji); const l = group().logs.find(x => x.id === id); if (!l) fail('Questa cacca non esiste più'); if (emoji) l.reactions[db.me] = emoji; else delete l.reactions[db.me]; save(); },
   updateProfile(patch) { const u = user(), p = cleanProfile(patch), m = db.groups[u.gid]?.members[db.me]; Object.assign(u, p); if (m) Object.assign(m, p); save(); },
   loadLogs({ uid, before = Infinity, limit = 30 } = {}) { const g = group(); return g.logs.filter(l => g.members[l.uid] && (!uid || l.uid === uid) && l.at < (before ?? Infinity)).slice(0, limit).map(l => normLog(l.id, l)); },
 };

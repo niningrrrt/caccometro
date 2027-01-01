@@ -41,6 +41,15 @@ class Ponte(private val a: MainActivity) {
         a.runOnUiThread { a.tema(c, scuro) }
     }
 
+    /** Dalla 2.0: colore in alto (scena del sito) diverso da quello in basso (pagina). */
+    @JavascriptInterface
+    fun barre(alto: String?, basso: String?, scuro: Boolean) {
+        if (alto == null || basso == null || !COLORE.matches(alto) || !COLORE.matches(basso)) return
+        val su = Color.parseColor(alto)
+        val giu = Color.parseColor(basso)
+        a.runOnUiThread { a.tema(giu, scuro, su) }
+    }
+
     @JavascriptInterface
     fun save(nome: String?, mime: String?, base64: String?) {
         val tipo = mime?.substringBefore(';')?.trim()?.lowercase()

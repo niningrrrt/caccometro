@@ -7,7 +7,7 @@ const TABS = [['home', 'Home', 'home'], ['classifica', 'Classifica', 'trophy'], 
 const status = h('.ap-status', { hidden: true, role: 'status' });
 const views = h('main.ap-views');
 const links = {};
-const nav = h('nav.ap-nav', { hidden: true, 'aria-label': 'Sezioni' }, h('ul', null, TABS.map(([id, label, ic]) =>
+const nav = h('nav.ap-nav', { hidden: true, 'aria-label': 'Sezioni' }, h('ul', null, h('li.ap-ind', { 'aria-hidden': 'true' }), TABS.map(([id, label, ic]) =>
   h('li', null, links[id] = h('a', { href: '#' + id, onclick: e => tapTab(e, id) }, h('span', null, icon(ic)), label)))));
 
 let store, state, ctx;
@@ -27,12 +27,12 @@ function parse() {
   return { file: tab, key: tab };
 }
 function takeInvite() {
-  const m = location.hash.match(/^#invito\/([A-Za-z0-9]{4,12})/);
+  const m = location.hash.match(/^#invito\/([A-Za-z0-9]{16})(?![A-Za-z0-9])/);
   if (!m) return;
   const code = m[1].toUpperCase();
   history.replaceState(history.state, '', '#home');
-  if (state?.gid) { if (state.gid !== code) toast('Hai già un gruppo. Per usare questo invito esci prima da quello attuale, dal Profilo.', { ms: 7000 }); return; }
-  try { localStorage.invito = code; } catch {}
+  if (state?.gid) { if (!code.startsWith(state.gid)) toast('Hai già un gruppo. Per usare questo invito esci prima da quello attuale, dal Profilo.', { ms: 7000 }); return; }
+  try { sessionStorage.invito = code; } catch {}
   if (current?.key === 'onboarding') { drop(current); current = null; }
 }
 
@@ -59,6 +59,7 @@ async function render() {
   const r = onb ? { file: 'onboarding', key: 'onboarding' } : parse();
   nav.hidden = onb;
   for (const id in links) id === r.key || (r.file === 'persona' && id === 'classifica') ? links[id].setAttribute('aria-current', 'page') : links[id].removeAttribute('aria-current');
+  nav.style.setProperty('--i', Math.max(0, TABS.findIndex(t => t[0] === (r.file === 'persona' ? 'classifica' : r.key))));
   currentHash = location.hash;
   if (current?.key === r.key) return refresh(current);
 

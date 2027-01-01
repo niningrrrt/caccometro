@@ -1,10 +1,10 @@
 // Cambia VERSIONE a ogni pubblicazione che deve buttare la cache vecchia.
-const VERSIONE = 'trono-1';
+const VERSIONE = 'trono-2';
 const LIBRERIE = 'trono-lib-1'; // Firebase e caratteri: indirizzi con versione, non cambiano
 const ATTESA = 3000;
-const BASE = ['./', 'manifest.webmanifest', 'icons/icon-192.png',
-  ...['base', 'app', 'onboarding', 'home', 'logsheet', 'classifica', 'persona', 'diario', 'profilo'].map(x => `css/${x}.css`),
-  ...['app', 'ui', 'badges', 'photo', 'logic', 'config', 'stats', 'store', 'store-demo', 'store-firebase'].map(x => `js/${x}.js`),
+const BASE = ['./', 'scarica.html', 'manifest.webmanifest', 'icons/icon-192.png',
+  ...['base', 'app', 'onboarding', 'home', 'logsheet', 'classifica', 'persona', 'diario', 'profilo', 'installa'].map(x => `css/${x}.css`),
+  ...['app', 'ui', 'badges', 'photo', 'logic', 'config', 'stats', 'store', 'store-demo', 'store-firebase', 'crypto', 'tema', 'installa', 'scarica'].map(x => `js/${x}.js`),
   ...['onboarding', 'home', 'logsheet', 'classifica', 'persona', 'diario', 'profilo'].map(x => `js/views/${x}.js`)];
 
 self.addEventListener('install', e => {
@@ -30,7 +30,8 @@ self.addEventListener('fetch', e => {
 });
 
 async function primaRete(e) {
-  const { request } = e, cache = await caches.open(VERSIONE), pagina = request.mode === 'navigate';
+  const { request } = e, cache = await caches.open(VERSIONE), radice = new URL(self.registration.scope).pathname, qui = new URL(request.url).pathname;
+  const pagina = request.mode === 'navigate' && (qui === radice || qui === radice + 'index.html');
   const rete = fetch(request, { cache: 'no-cache' }).then(async r => {
     if (r.ok && r.status === 200) await cache.put(pagina ? './' : request, r.clone());
     return r;

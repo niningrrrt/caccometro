@@ -5,18 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tronometro</title>
 <meta name="description" content="Il contatore di gruppo: premi il pulsante, lui tiene il conto di settimana, mese e anno.">
-<meta name="theme-color" content="#f3f5fb">
-<script>
-// Tema prima del primo disegno (stessi valori di applyTheme in ui.js)
-(function(){var t={};try{t=JSON.parse(localStorage.tema||'{}')||{}}catch(e){}
-var r=document.documentElement,m=t.mode||'auto';
-r.dataset.mode=m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
-if(t.h!=null)r.style.setProperty('--h',t.h);if(t.c!=null)r.style.setProperty('--c',t.c)})();
-</script>
+<meta name="theme-color" content="#1d4fb8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin">
+<script src="js/tema.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-title" content="Tronometro">
 <meta property="og:title" content="Tronometro">
 <meta property="og:description" content="Tu premi il pulsante, lui tiene il conto. Entra nel gruppo.">
@@ -32,15 +31,12 @@ if(t.h!=null)r.style.setProperty('--h',t.h);if(t.c!=null)r.style.setProperty('--
 <link rel="stylesheet" href="css/persona.css">
 <link rel="stylesheet" href="css/diario.css">
 <link rel="stylesheet" href="css/profilo.css">
+<link rel="stylesheet" href="css/installa.css">
 <link rel="modulepreload" href="js/ui.js">
 </head>
 <body>
 <div id="app"><div class="ap-boot" role="status">Tronometro</div></div>
 <noscript><p style="padding:24px">Per contare serve JavaScript: attivalo e ricarica.</p></noscript>
-<script>
-function bootFail(){var b=document.querySelector('.ap-boot');if(!b)return;b.textContent='Non riesco a caricare il Tronometro. Controlla la rete.';
-var k=document.createElement('button');k.className='btn';k.textContent='Riprova';k.onclick=function(){location.reload()};b.append(k)}
-</script>
-<script type="module" src="js/app.js" onerror="bootFail()"></script>
+<script type="module" src="js/app.js" id="avvio"></script>
 </body>
 </html>

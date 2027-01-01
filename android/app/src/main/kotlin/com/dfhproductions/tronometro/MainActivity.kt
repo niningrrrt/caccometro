@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -58,6 +59,7 @@ class MainActivity : Activity() {
     private var pulisciStoria = false
     private var ultimoCrollo = 0L
     private var sfondo = 0
+    private var alto = 0
     private var scuro = false
 
     private var scelta: ValueCallback<Array<Uri>>? = null
@@ -67,6 +69,7 @@ class MainActivity : Activity() {
         super.onCreate(s)
         prefs = getPreferences(MODE_PRIVATE)
         sfondo = prefs.getInt("sfondo", 0xFFF3F6FC.toInt())
+        alto = prefs.getInt("alto", sfondo)
         scuro = prefs.getBoolean("scuro", false)
 
         radice = FrameLayout(this)
@@ -272,11 +275,12 @@ class MainActivity : Activity() {
 
     // --- Aspetto
 
-    fun tema(colore: Int, buio: Boolean) {
+    fun tema(colore: Int, buio: Boolean, su: Int = colore) {
         if (isDestroyed) return
         sfondo = colore
+        alto = su
         scuro = buio
-        prefs.edit().putInt("sfondo", colore).putBoolean("scuro", buio).apply()
+        prefs.edit().putInt("sfondo", colore).putInt("alto", su).putBoolean("scuro", buio).apply()
         web?.setBackgroundColor(colore)
         dipingi()
     }
@@ -288,6 +292,7 @@ class MainActivity : Activity() {
         radice.setOnApplyWindowInsetsListener { v, ins ->
             val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
+            dipingi()
             WindowInsets.CONSUMED
         }
     }
@@ -296,13 +301,16 @@ class MainActivity : Activity() {
     private fun dipingi() {
         val carica = stato == Stato.CARICA
         val colore = if (carica) getColor(R.color.porcellana) else sfondo
+        val cima = if (stato == Stato.SITO) alto else colore // errore e avvio: un colore solo
         val chiare = !carica && !scuro // icone scure su fondo chiaro
-        radice.setBackgroundColor(colore)
-        window.statusBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else colore
+        radice.background = if (cima == colore) ColorDrawable(colore) else Sfondo(cima, colore) { radice.paddingTop }
+        window.statusBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else cima
         window.navigationBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else colore
-        val luci = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val su = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        val giu = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val luci = if (cima == colore) su or giu else giu // la scena e' sempre scura: icone bianche in alto
         val d = window.decorView
-        d.systemUiVisibility = if (chiare) d.systemUiVisibility or luci else d.systemUiVisibility and luci.inv()
+        d.systemUiVisibility = if (chiare) (d.systemUiVisibility and (su or giu).inv()) or luci else d.systemUiVisibility and (su or giu).inv()
     }
 
     private fun schermataErrore(): View {

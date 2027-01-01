@@ -32,10 +32,10 @@ export function mount(root, ctx) {
   const prev = h('button.icon-btn', { 'aria-label': 'Periodo precedente', onclick: () => move(-1) }, icon('back'));
   const next = h('button.icon-btn', { 'aria-label': 'Periodo successivo', onclick: () => move(1) }, icon('next'));
   const seg = h('.seg', { role: 'group', 'aria-label': 'Periodo' }, Object.entries(NOMI).map(([id, n]) => h('button', { 'data-p': id, onclick: () => { memo.periodo = id; memo.offset = 0; cursor = null; draw(); } }, n)));
-  const podium = h('.cl-podium-box'), list = h('ol.cl-list'), race = h('section.panel.cl-race'), recs = h('section');
+  const podium = h('.cl-podium-box'), list = h('ol.cl-list'), race = h('section.panel.cl-race'), recs = h('section.panel');
   const page = h('.page.cl-page', null,
-    h('header.row', null, h('h1.grow', null, 'Classifica'), h('button.icon-btn', { 'aria-label': 'Condividi la classifica', onclick: shareIt }, icon('share'))),
-    seg, h('.cl-nav', null, prev, h('.cl-nav-text', { 'aria-live': 'polite' }, title, sub), next), podium, list, race, recs);
+    h('.scene.cl-scene', null, h('header.row', null, h('h1.grow', null, 'Classifica'), h('button.icon-btn', { 'aria-label': 'Condividi la classifica', onclick: shareIt }, icon('share'))),
+    seg, h('.cl-nav', null, prev, h('.cl-nav-text', { 'aria-live': 'polite' }, title, sub), next), podium), list, race, recs);
   root.replaceChildren(page);
   const ro = new ResizeObserver(() => chart?.resize());
   ro.observe(race);

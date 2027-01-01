@@ -35,19 +35,20 @@ export function mount(root, ctx) {
   let uid = ctx.uid || ''; if (!uid) try { uid = decodeURIComponent(location.hash.split('/').slice(1).join('/')); } catch {}
   let state = null, periodo = 'settimana', offset = 0, logs = [], more = true, loading = false, failed = '', alive = true, asked = false, loaded = false;
   const goBack = () => history.length > 1 ? history.back() : ctx.go('#classifica');
-  const sec = c => h('section' + (c || '')), head = sec('.pe-head'), nums = sec(), versus = h('p.pe-versus'), year = sec('.panel'), when = sec('.panel'), what = sec('.panel'), prize = sec(), last = sec(), none = h('div');
+  const sec = c => h('section' + (c || '')), head = sec('.pe-head'), nums = sec(), versus = h('p.pe-versus'), year = sec('.panel'), when = sec('.panel'), what = sec('.panel'), prize = sec('.panel'), last = sec('.panel'), none = h('div');
   // Andamento: comandi fissi, cambia solo il grafico
   const seg = h('.seg', { role: 'group', 'aria-label': 'Periodo del grafico' }, ['settimana', 'mese', 'anno'].map(p => h('button', { 'data-p': p, onclick: () => { periodo = p; offset = 0; draw(); } }, p[0].toUpperCase() + p.slice(1))));
   const prev = h('button.icon-btn', { 'aria-label': 'Periodo precedente', onclick: () => { offset--; draw(); } }, icon('back')), next = h('button.icon-btn', { 'aria-label': 'Periodo successivo', onclick: () => { offset = Math.min(0, offset + 1); draw(); } }, icon('next'));
   const label = h('b', { 'aria-live': 'polite' }), plot = h('div'), trend = h('section.panel', null, h('h2', null, 'Andamento'), h('.pe-controls', null, seg, h('.pe-nav', null, prev, label, next)), plot);
-  const body = h('.pe-body', null, head, nums, versus, none, trend, year, when, what, prize, last);
-  root.replaceChildren(h('.page.pe-page', null, h('button.icon-btn.pe-back', { 'aria-label': 'Indietro', onclick: goBack }, icon('back')), body));
+  const body = h('.pe-body', null, versus, none, trend, year, when, what, prize, last);
+  root.replaceChildren(h('.page.pe-page', null, h('header.scene.pe-scene', null, h('button.icon-btn.pe-back', { 'aria-label': 'Indietro', onclick: goBack }, icon('back')), head, nums), body));
 
   function draw() {
     if (!state || state.ready === false) return;
     const now = new Date(), { members, years, uid: me } = state, m = members?.[uid], today = now.toDateString();
+    head.hidden = nums.hidden = !m;
     if (!m) { part(body, 'manca', () => h('.empty', null, poop('triste', 110), h('h3', null, 'Qui non c’è nessuno'), h('p', null, 'Questa persona non fa più parte del gruppo.'), h('button.btn', { onclick: () => ctx.go('#classifica') }, 'Vai alla classifica'))); return; }
-    if (body._sig === 'manca') { body._sig = ''; body.replaceChildren(head, nums, versus, none, trend, year, when, what, prize, last); }
+    if (body._sig === 'manca') { body._sig = ''; body.replaceChildren(versus, none, trend, year, when, what, prize, last); }
     const mine = uid === me, docs = JSON.stringify(Object.entries(years).filter(([, d]) => d?.uid === uid)) + today;
     const c = Object.fromEntries(['settimana', 'mese', 'anno', 'sempre'].map(p => [p, countFor(years, uid, p, now)])), s = summary(years, uid, now), some = s.total > 0;
 
