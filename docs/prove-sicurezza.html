@@ -67,6 +67,10 @@ try {
   ok(sf.length <= 200100 && await openShot(again.key, sf, wf) === small, 'foto del post: identica dopo il giro completo, nei limiti delle regole');
   ok(await openShot(wrong.key, sf, wf) === null && await openShot(again.key, sf, ['log.foto', gid, 'log2', 'uid1']) === null && await openShot(key, 'x', wf) === null, 'foto del post: con altra chiave o spostata su un altro post non si apre');
   ok(await rejects(shrink(new Blob(['<svg/>'], { type: 'image/png' }))) && throws(() => cleanShot('data:image/png;base64,AA')) && throws(() => cleanShot('data:image/jpeg;base64,' + 'A'.repeat(150000))), 'file che non sono foto, o troppo grandi, rifiutati');
+  // Posizione GPS: una JPEG con dentro i dati EXIF deve uscire senza
+  const plain = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', .9))).arrayBuffer()), note = new TextEncoder().encode('Exif\0\0GPSLatitude 45.4642 N GPSLongitude 9.1900 E'), geo = new Uint8Array(plain.length + note.length + 4); geo.set([255, 216, 255, 225, (note.length + 2) >> 8, (note.length + 2) & 255]); geo.set(note, 6); geo.set(plain.subarray(2), 6 + note.length);
+  const { cover, decode } = await import('./js/foto.js'), has = u => /Exif|GPSLat/.test(atob(u.split(',')[1])), file = new Blob([geo], { type: 'image/jpeg' });
+  ok(has('data:,' + toB64(geo)) && !has(await shrink(file)) && !has(cover(await decode(file), 256, 256, 32000)) && !has(cover(await decode(file), 900, 360, 72000)), 'posizione GPS tolta da foto del racconto, del profilo e del banner');
   const full = packMore({ power: 100, cons: 100, tags: Array.from({ length: 12 }, (_, i) => '€'.repeat(23) + i), pals: Array.from({ length: 30 }, (_, i) => 'U'.repeat(26) + (10 + i)) }); ok((await sealText(key, full, ['log.more', gid, 'l', 'u'])).length <= 2500 && openMore(full).tags.length === 8 && openMore(full).pals.length === 20, 'tag e amici al massimo stanno nei limiti delle regole');
 
   // Password

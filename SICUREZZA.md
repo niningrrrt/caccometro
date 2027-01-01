@@ -39,6 +39,7 @@ L'app inoltre ricontrolla tutto ciò che arriva: tipi, limiti, foto solo JPEG, i
 
 ## Limiti onesti
 - **Le foto:** la regola "solo la tazza, mai persone" la ricorda l'app, non la può controllare. Chi vede una foto può farne uno screenshot. Posizione e dati nascosti nel file vengono tolti prima dell'invio.
+- Mentre scatti, il racconto a metà resta in chiaro su questo telefono (serve se Android chiude l'app). Appena torni viene cancellato.
 - Una foto nascosta dall'admin resta sul telefono di chi l'aveva già aperta, finché non chiude l'app o svuota i dati.
 - L'immagine del Bwrapped da condividere non è cifrata: contiene i tuoi numeri e il nome del tuo poop bro.
 - **Il codice invito è la chiave di casa.** Chi lo ha entra e legge. Non metterlo in posti pubblici. Il capo può chiudere il gruppo.

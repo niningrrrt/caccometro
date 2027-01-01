@@ -32,5 +32,10 @@
                 <data android:scheme="https" android:host="niningrrrt.github.io" android:pathPrefix="/caccometro/" />
             </intent-filter>
         </activity>
+        <provider
+            android:name=".Scatti"
+            android:authorities="${applicationId}.scatti"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

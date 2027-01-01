@@ -4,7 +4,7 @@ import { FRAMES, EFFECTS, NAMES, BANNERS, DOTS, profileCard } from './effetti.js
 import { cleanLook, cleanEmoji, statusOf } from './logic.js';
 import { countFor, bestStreak } from './stats.js';
 import { avgVote, nVotes, dec } from './social.js';
-import { pickImage } from './foto.js';
+import { pickImage, photoButtons, guarded } from './foto.js';
 
 export function statsOf(st, uid) {
   const mine = st.posts.filter(p => p.uid === uid && nVotes(p)), avg = mine.length ? mine.reduce((a, p) => a + avgVote(p), 0) / mine.length : 0;
@@ -23,6 +23,9 @@ const UNTIL = [['', 'Non scade'], ['30', '30 minuti'], ['60', '1 ora'], ['240', 
 const PARTS = [['tu', 'Tu'], ['status', 'Status'], ['cornice', 'Cornice'], ['banner', 'Banner'], ['effetti', 'Effetti']];
 let memo = null; // modifiche non salvate: cambiare pagina non le perde
 let part = 'tu';
+/** Ripresa dopo che il telefono aveva chiuso l'app durante uno scatto. */
+export function resume(uid, kind, p, photo) { memo = { uid, p: p && typeof p === 'object' ? p : {} }; part = kind === 'banner' ? 'banner' : 'tu'; if (photo && kind === 'photo') memo.p.photo = photo; if (photo && kind === 'banner') { memo.banner = photo; memo.p.look = { ...memo.p.look, banner: 'foto' }; } }
+export const SIZES = { photo: [256, 256, 32000], banner: [900, 360, 72000] };
 
 export function mount(root, { store }) {
   let st, drawn = '', banner = '';
@@ -49,7 +52,7 @@ export function mount(root, { store }) {
     tu() {
       const m = now(), name = h('input.input', { maxlength: 24, value: m.name, autocomplete: 'off', oninput: () => set({ name: name.value }, false) }), bio = h('textarea.input.story-in', { maxlength: 160, rows: 3, value: m.bio, placeholder: 'Due parole su di te', oninput: () => set({ bio: bio.value }, false) });
       const hue = h('input.range.hue', { type: 'range', min: 0, max: 360, value: m.color, 'aria-label': 'Il tuo colore', oninput: () => set({ color: +hue.value }, false) });
-      const pic = h('button.btn.soft', { type: 'button', onclick: () => busy(pic, async () => { const u = await pickImage(256, 256, 32000); if (u) set({ photo: u }); }) }, icon('camera', 20), m.photo ? 'Cambia foto' : 'Metti una foto');
+      const pic = photoButtons({ front: true, pick: c => guarded('photo', st.uid, memo?.p ?? {}, () => pickImage(...SIZES.photo, c)), done: u => set({ photo: u }) });
       return [h('.pf-pic', null, avatar(m, 64), pic, m.photo && h('button.icon-btn.muted', { type: 'button', 'aria-label': 'Togli la foto', onclick: () => set({ photo: '' }) }, icon('trash', 21))), h('label.field', null, 'Nome', name, h('span.small.muted', null, 'Cambia solo quello che leggono gli amici. Per entrare usi sempre il nome dell’iscrizione.')), h('label.field', null, 'Descrizione', bio), h('label.field', null, 'Il tuo colore', hue)];
     },
     status() {
@@ -62,8 +65,8 @@ export function mount(root, { store }) {
     },
     cornice() { const m = now(); return [tiles(FRAMES, m.look.frame, frame => look({ frame }), id => avatar({ ...m, look: { ...m.look, frame: id, dot: 0 } }, 50, { live: id === m.look.frame }))]; },
     banner() {
-      const m = now(), on = m.look.banner === 'foto', pic = h('button.btn.soft.wide', { type: 'button', onclick: () => busy(pic, async () => { const u = await pickImage(900, 360, 72000); if (!u) return; memo ??= { uid: st.uid, p: {} }; memo.banner = u; look({ banner: 'foto' }); }) }, icon('camera', 20), on ? 'Cambia la foto' : 'Usa una tua foto');
-      return [tiles(BANNERS, m.look.banner, id => { if (memo) memo.banner = ''; look({ banner: id }); }, id => h('.pf-banner', { class: 'b-' + (id || 'colore'), style: { '--ah': m.color } }), 'wide'), pic, h('p.small.muted', null, 'La foto del banner la vede solo questo gruppo: se cambi gruppo va rimessa.')];
+      const m = now(), pic = photoButtons({ pick: c => guarded('banner', st.uid, memo?.p ?? {}, () => pickImage(...SIZES.banner, c)), done: u => { memo ??= { uid: st.uid, p: {} }; memo.banner = u; look({ banner: 'foto' }); } });
+      return [tiles(BANNERS, m.look.banner, id => { if (memo) memo.banner = ''; look({ banner: id }); }, id => h('.pf-banner', { class: 'b-' + (id || 'colore'), style: { '--ah': m.color } }), 'wide'), h('h3', null, 'O una tua foto'), pic, h('p.small.muted', null, 'La foto del banner la vede solo questo gruppo: se cambi gruppo va rimessa.')];
     },
     effetti() { const m = now(); return [h('h3', null, 'Sulla scheda'), h('.pills', null, EFFECTS.map(([id, t]) => h('button.pill', { type: 'button', 'aria-pressed': String(m.look.fx === id), onclick: () => look({ fx: id }) }, t))), h('h3', null, 'Sul nome'), h('.pills', null, NAMES.map(([id, t]) => h('button.pill', { type: 'button', 'aria-pressed': String(m.look.name === id), onclick: () => look({ name: id }) }, h('span', { class: id && id !== 'onda' ? 'n-' + id : '' }, t))))]; },
   };

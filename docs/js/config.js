@@ -14,3 +14,5 @@ export const VERSION = '4.1';
 // Indirizzi ricavati da dove gira il sito (cartella docs/), cosi' valgono ovunque.
 export const SITE_URL = new URL('../', import.meta.url).href;
 export const APK_URL = new URL('Caccometro.apk', SITE_URL).href;
+/** Dentro l'APK un link al sito resta nell'app e non scarica niente: questo invece si apre nel browser. */
+export const APK_OUT = 'https://github.com/niningrrrt/caccometro/raw/main/docs/Caccometro.apk';

@@ -2,6 +2,7 @@ package com.dfhproductions.tronometro
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
@@ -19,6 +20,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -42,6 +45,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import java.io.File
 
 class MainActivity : Activity() {
     private enum class Stato { CARICA, SITO, ERRORE }
@@ -64,10 +68,14 @@ class MainActivity : Activity() {
 
     private var scelta: ValueCallback<Array<Uri>>? = null
     private var daSalvare: Pair<String, ByteArray>? = null
+    private var scatto: File? = null // dove la fotocamera sta scrivendo
+    @Volatile private var persa: File? = null // foto fatta mentre Android aveva chiuso l'app
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         prefs = getPreferences(MODE_PRIVATE)
+        scatto = Scatti.file(this, s?.getString("scatto"))
+        if (scatto == null) Scatti.pulisci(this)
         sfondo = prefs.getInt("sfondo", 0xFFF3F6FC.toInt())
         alto = prefs.getInt("alto", sfondo)
         scuro = prefs.getBoolean("scuro", false)
@@ -87,6 +95,11 @@ class MainActivity : Activity() {
         // Riaperta dai recenti: l'invito e' gia' stato usato.
         val vecchio = s != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         carica(if (vecchio) BuildConfig.SITE else indirizzi.daLink(intent.data))
+    }
+
+    override fun onSaveInstanceState(s: Bundle) {
+        super.onSaveInstanceState(s)
+        s.putString("scatto", scatto?.name)
     }
 
     override fun onNewIntent(i: Intent) {
@@ -203,10 +216,31 @@ class MainActivity : Activity() {
         override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
             rispondi(null)
             scelta = cb
+            if (p.isCaptureEnabled && fotografa()) return true
             val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
             if (!avvia(i, FOTO)) rispondi(null)
             return true
         }
+    }
+
+    /** Usa l'app fotocamera del telefono: cosi' non serve nessun permesso. false = non c'e', si ripiega sulla galleria. */
+    private fun fotografa(): Boolean {
+        val f = Scatti.nuovo(this)
+        val dove = Scatti.uri(this, f)
+        scatto = f
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, dove)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = ClipData.newRawUri("", dove)
+        if (avvia(i, SCATTO)) return true
+        scatto = null
+        return false
+    }
+
+    /** La chiede la pagina quando riapre un racconto rimasto a meta'. Una volta sola, poi il file sparisce. */
+    fun fotoPersa(): String {
+        val f = persa ?: return ""
+        persa = null
+        return runCatching { if (f.length() in 1..MAX_FOTO) Base64.encodeToString(f.readBytes(), Base64.NO_WRAP) else "" }.getOrDefault("").also { f.delete() }
     }
 
     private fun rispondi(u: Uri?) {
@@ -228,6 +262,13 @@ class MainActivity : Activity() {
         val uri = dati?.data?.takeIf { esito == RESULT_OK && it.scheme == "content" }
         when (codice) {
             FOTO -> rispondi(uri)
+            SCATTO -> {
+                val f = scatto
+                scatto = null
+                if (esito != RESULT_OK || f == null || f.length() == 0L) { f?.delete(); rispondi(null) }
+                else if (scelta != null) rispondi(Scatti.uri(this, f))
+                else persa = f // la pagina di prima non c'e' piu': la riprende quella nuova
+            }
             SALVA -> {
                 val (nome, byte) = daSalvare ?: return
                 daSalvare = null
@@ -353,5 +394,7 @@ class MainActivity : Activity() {
     private companion object {
         const val FOTO = 1
         const val SALVA = 2
+        const val SCATTO = 3
+        const val MAX_FOTO = 24L * 1024 * 1024
     }
 }

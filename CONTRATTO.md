@@ -57,6 +57,11 @@ Chi cambia gruppo si porta dietro profilo e YearDoc, non i log.
 - Messaggi vivi: una scrittura per segnale, al massimo 12 al giorno a persona e uno ogni 4 minuti (regole); costa una lettura a chi ha l'app aperta in quel momento, una in piu' a ogni apertura. Dieci persone: meno di 120 scritture al giorno.
 - Foto profilo sta nel documento del membro (256 px, massimo 24 KB): si scarica con la lista. Il banner (900x360, massimo 54 KB) no: 2 letture quando si apre un profilo.
 
+## Scatto dall'app (`foto.js`)
+- `photoButtons({pick, done, front})`: "Scatta" (`capture`) e "Galleria"; col mouse un tasto solo. APK prima della 4.1 (manca `TronoApp.versione`): "Scatta" propone una volta l'aggiornamento, poi resta Galleria; il link fisso sta nel foglio Gruppo.
+- APK 4.1 (versionCode 4): apre l'app fotocamera di sistema, nessun permesso nuovo; lo scatto passa da `Scatti.kt` (cartella privata, mai in galleria). Ponte nuovo: `versione()`, `fotoPersa()` -> base64 o "".
+- Bozza `trono-bozza` in localStorage: esiste solo mentre la fotocamera e' aperta; se Android chiude l'app, `resume()` in `app.js` riapre il racconto con testo e foto.
+
 ## Messaggi vivi (`vivi.js`)
 Frasi in `LINES`, ritmo in `PACE`. Mai nei primi 20 secondi, mai due in 6 minuti, mai sopra un foglio aperto o un avviso. Nascono da: +1 di un altro (nessuna scrittura in piu'), foglio del racconto aperto da 8 secondi (`trono-scrive`, k 1), app aperta da 4 minuti (k 2, una volta per apertura), app aperta da 7 minuti (solo per me, niente rete).
 

@@ -20,8 +20,8 @@ android {
         applicationId = "com.dfhproductions.tronometro"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.1"
         androidResources.localeFilters += "it"
         buildConfigField("String", "SITE", "\"" + sito.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
         buildConfigField("boolean", "PROVA", (sitoProva != null).toString())

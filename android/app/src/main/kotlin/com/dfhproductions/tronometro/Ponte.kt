@@ -26,6 +26,13 @@ class Ponte(private val a: MainActivity) {
         }
     }
 
+    /** Dalla 4.1. Se manca, e' l'app vecchia: niente scatto diretto. */
+    @JavascriptInterface
+    fun versione(): Int = BuildConfig.VERSION_CODE
+
+    @JavascriptInterface
+    fun fotoPersa(): String = a.fotoPersa()
+
     @JavascriptInterface
     fun vibrate(ms: Int) {
         if (ms <= 0) return

@@ -1,6 +1,7 @@
 // Foglio "Gruppo": codice, membri, uscita.
 import { h, icon, avatar, sheet, confirmSheet, toast, share, busy, isDark, setDark } from './ui.js';
 import { installCard, copyText } from './installa.js';
+import { oldApk, askUpdate } from './foto.js';
 import { SITE_URL, VERSION } from './config.js';
 import { faceSig, statusLine } from './effetti.js';
 import { openProfile } from './profilo.js';
@@ -40,6 +41,7 @@ export function openGroup(store, getState) {
       boss && h('.row', null, h('span.grow', null, 'Chiudi il gruppo', h('span.small.muted', { style: { display: 'block' } }, 'Accendilo quando siete tutti dentro')), lock),
       h('.seg', { role: 'group', 'aria-label': 'Aspetto' }, [[false, 'sun', 'Chiaro'], [true, 'moon', 'Scuro']].map(([v, ic, t]) => h('button', { 'aria-pressed': String(isDark() === v), onclick: () => { setDark(v); draw(); } }, icon(ic, 20), t))),
       bwYears(st, demo).length > 0 && h('.links', null, bwYears(st, demo).map(y => line('gift', `Bwrapped ${y}`, () => openBwrapped(store, getState, y)))),
+      oldApk() && h('.links', null, line('download', 'Aggiorna l’app Android', () => askUpdate())),
       installCard(() => g.invite),
       h('.links', null, line('exit', 'Esci dal gruppo', leave), !demo && line('exit', 'Esci dall’account', signOut), !demo && line('trash', 'Elimina account', deleteAccount, true)),
       h('p.small.muted', { style: { 'text-align': 'center' } }, `Caccometro ${VERSION}. Nomi, racconti e foto sono cifrati: li legge solo il gruppo.`)].filter(Boolean));
