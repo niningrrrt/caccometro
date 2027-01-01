@@ -4,7 +4,7 @@ import { installCard, copyText } from './installa.js';
 import { SITE_URL, VERSION } from './config.js';
 
 const text = g => `Entra nel mio gruppo su Caccometro: ${SITE_URL}scarica.html#invito/${g.invite}\nCodice: ${g.invite}`;
-export const codeBox = (g, demo) => h('.code-box', null, h('p.small', null, demo ? 'Codice di prova: quello vero farà entrare gli amici' : 'Chi ha questo codice può entrare'),
+export const codeBox = (g, demo) => h('.code-box', null, h('p.small', null, demo ? 'Codice di prova: quello vero farà entrare gli amici' : g.locked ? 'Gruppo chiuso: per ora non entra nessuno' : 'Chi ha questo codice può entrare'),
   h('p.code', { 'aria-label': 'Codice ' + g.invite.split('').join(' ') }, g.invite.match(/.{1,4}/g).map(x => h('span', null, x))),
   h('.btns', null, h('button.btn.soft', { type: 'button', onclick: () => copyText(g.invite, 'Codice copiato') }, icon('copy', 20), 'Copia'), h('button.btn', { type: 'button', onclick: () => share(text(g)) }, icon('share', 20), 'Invita')));
 

@@ -1,16 +1,15 @@
-// Finche' qui c'e' `null` l'app gira in modalita' prova, con dati finti salvati solo sul telefono.
-// Per farla funzionare davvero (vedi GUIDA-FIREBASE.md) metti al posto di null le righe che ti da' Firebase:
-// export const firebase = {
-//   apiKey: "...",
-//   authDomain: "...",
-//   projectId: "...",
-//   storageBucket: "...",
-//   messagingSenderId: "...",
-//   appId: "..."
-// };
-export const firebase = null;
+// Collegamento al progetto Firebase. NON e' un segreto: dice solo quale progetto usare, i dati li proteggono firestore.rules.
+// Con `null` l'app gira in modalita' prova (lo stesso aggiungendo ?demo all'indirizzo).
+export const firebase = {
+  apiKey: "AIzaSyCp_BlRuF-ivvB02oBx2_e-5IwbDwxoZT0",
+  authDomain: "caccometro-d05de.firebaseapp.com",
+  projectId: "caccometro-d05de",
+  storageBucket: "caccometro-d05de.firebasestorage.app",
+  messagingSenderId: "770073490634",
+  appId: "1:770073490634:web:37fe3e7c7d3f51ad40f033"
+};
 
-export const VERSION = '3.0';
+export const VERSION = '3.1';
 
 // Indirizzi ricavati da dove gira il sito (cartella docs/), cosi' valgono ovunque.
 export const SITE_URL = new URL('../', import.meta.url).href;

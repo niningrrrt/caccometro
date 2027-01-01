@@ -1,5 +1,5 @@
 // Cambia VERSIONE a ogni pubblicazione che deve buttare la cache vecchia.
-const VERSIONE = 'trono-3';
+const VERSIONE = 'trono-4';
 const LIBRERIE = 'trono-lib-1'; // Firebase e caratteri: indirizzi con versione, non cambiano
 const ATTESA = 3000;
 const BASE = ['./', 'scarica.html', 'manifest.webmanifest', 'icons/icon-192.png',
