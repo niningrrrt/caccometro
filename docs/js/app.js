@@ -1,11 +1,21 @@
-// Avvio: ingresso se manca account o gruppo, altrimenti la pagina unica.
-import { h, poop, toast, applyTheme, closeTopSheet } from './ui.js';
+// Avvio: ingresso se manca account o gruppo, altrimenti le due pagine (Conta e Bacheca) con la barra in basso.
+import { h, icon, poop, toast, applyTheme, closeTopSheet } from './ui.js';
 import * as home from './home.js';
+import * as bacheca from './bacheca.js';
 import * as ingresso from './ingresso.js';
+import { openGroup } from './gruppo.js';
+import { newsroom } from './novita.js';
 
 applyTheme();
 const app = document.getElementById('app'), status = h('.status', { hidden: true, role: 'status' }), main = h('main');
-let store, state, view = null, kind = '';
+let store, state, view = null, kind = '', tab = 'conta', group = null;
+const VIEWS = { conta: home, bacheca, ingresso }, scrolls = {};
+const tabBtn = (id, ic, t, fn) => h('button', { type: 'button', 'data-tab': id, onclick: fn }, icon(ic, 25), h('span', null, t));
+const news = newsroom(id => { show('bacheca'); requestAnimationFrame(() => view.jump?.(id)); });
+const nav = h('nav.tabs', { 'aria-label': 'Pagine', hidden: true }, h('div', null, tabBtn('conta', 'plus', 'Conta', () => show('conta')), tabBtn('bacheca', 'feed', 'Bacheca', () => show('bacheca')), tabBtn('gruppo', 'users', 'Gruppo', () => { group = openGroup(store, () => state); })));
+function show(t) { if (t === tab) return scrollTo({ top: 0, behavior: 'smooth' }); scrolls[tab] = scrollY; tab = t; render(); scrollTo(0, scrolls[t] || 0); }
+/** Tasto indietro di Android: prima chiude i fogli, poi dalla bacheca torna al contatore. */
+window.tronoBack = () => closeTopSheet() || (!nav.hidden && tab !== 'conta' && (show('conta'), true));
 
 function takeInvite() {
   const m = location.hash.match(/^#invito\/([A-Za-z0-9]{16})(?![A-Za-z0-9])/);
@@ -18,12 +28,17 @@ function takeInvite() {
 }
 function render() {
   if (!state?.ready) return;
-  const next = !state.uid || !state.gid || (kind === 'ingresso' && view.hold) ? 'ingresso' : 'home:' + state.uid + state.gid;
+  const next = !state.uid || !state.gid || (kind === 'ingresso' && view.hold) ? 'ingresso' : tab + ':' + state.uid + state.gid, inside = next !== 'ingresso';
   if (next !== kind) {
-    view?.destroy(); while (closeTopSheet());
-    kind = next; view = (next === 'ingresso' ? ingresso : home).mount(main, { store, refresh: render }); scrollTo(0, 0);
+    view?.destroy(); if (!inside || !kind.endsWith(':' + state.uid + state.gid)) { while (closeTopSheet()); scrollTo(0, 0); }
+    if (!inside) tab = 'conta';
+    kind = next; view = VIEWS[inside ? tab : 'ingresso'].mount(main, { store, refresh: render });
+    nav.hidden = !inside; for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
   }
+  if (inside) news.update(state);
   view.update(state);
+  const top = main.querySelector('.top'); if (inside && top && news.bell.parentNode !== top) top.append(news.bell);
+  if (group?.open) group.draw();
 }
 function onState(s) {
   state = s;
@@ -41,7 +56,7 @@ async function start() {
     console.error(e);
     return app.replaceChildren(h('.boot', null, poop(64), h('p', null, 'Non riesco ad avviarmi. Controlla la rete.'), h('button.btn', { onclick: () => location.reload() }, 'Riprova')));
   }
-  app.replaceChildren(status, main);
+  app.replaceChildren(status, main, nav);
   store.subscribe(onState);
 }
 start();

@@ -1,6 +1,6 @@
 # Caccometro
 
-Il contatore di cacche per gruppi di amici: un tocco, più uno. Settimana, mese, anno, classifica e andamento. Si crea un gruppo, si manda il codice, si entra.
+Il contatore di cacche per gruppi di amici: un tocco, più uno. Poi, se vuoi, la racconti: descrizione, potenza, consistenza, tag e foto. Gli altri votano, esce la merda della settimana e a fine anno il Bwrapped.
 
 - Sito: https://niningrrrt.github.io/caccometro/
 - App Android: https://niningrrrt.github.io/caccometro/Caccometro.apk

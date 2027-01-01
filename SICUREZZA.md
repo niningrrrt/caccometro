@@ -1,7 +1,7 @@
 # Sicurezza: cosa protegge Caccometro e cosa no
 
 ## In breve
-- Nomi, bio, foto, commenti e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.
+- Nomi, foto, racconti, tag, potenza, consistenza, "con chi" e nome del gruppo vengono cifrati **sul telefono** (AES-GCM 256) prima di partire. Nel database Firebase ci sono solo sigle illeggibili.
 - Firebase non riceve mai la tua password, né la chiave del gruppo.
 - I numeri invece **restano leggibili** per chi gestisce il database: vedi sotto.
 
@@ -17,7 +17,7 @@
 Ogni testo usa un numero casuale nuovo (IV) ed è legato al suo posto: copiato in un altro campo, log o gruppo non si apre.
 
 ## Cosa resta leggibile nel database
-- Orari, fuso, tipo, voto, luogo, durata, reazioni, conteggi, obiettivo e colore del profilo.
+- Orari, fuso, tipo (sette gradi, ricavato dalla consistenza), luogo, durata, reazioni, conteggi, voti ricevuti e da chi, foto vera o falsa, foto nascosta, se c'è una foto, chi è l'admin, obiettivo e colore del profilo.
 - Chi sta in quale gruppo, chi è il capo, chi è escluso, quando è entrato: con identificativi casuali, non con i nomi.
 - Se un testo c'è o è vuoto, e la sua lunghezza a blocchi di 64 byte. Quanto pesa la foto.
 - L'indirizzo finto di accesso è un hash lento del nome: un nome comune si può comunque indovinare provando.
@@ -29,10 +29,16 @@ Questi dati servono in chiaro alle regole e ai contatori, che si sommano sul ser
 - Leggere gruppi altrui o l'elenco dei gruppi; leggere il documento privato di un altro.
 - Entrare senza il segreto, anche conoscendo il gid; entrare se il gruppo è chiuso o se si è stati esclusi.
 - Prendersi il gruppo mentre il capo c'è, falsificare la data di ingresso, toccare log, contatori o profilo di altri.
+- Votare due volte, votare la propria, votare per un altro. Dire "vera" o "falsa" senza essere l'admin (o il capo, se l'admin manca o la foto è sua).
+- Cambiare una foto già verificata tenendosi la verifica: togliendola si azzera.
+- Aprire una foto nascosta, tranne autore, admin e capo. Aprire le foto di altri gruppi.
 - Ricreare un gruppo morto per leggerne i resti. Scrivere nomi, bio e commenti non cifrati.
 L'app inoltre ricontrolla tutto ciò che arriva: tipi, limiti, foto solo JPEG, identificativi pericolosi scartati.
 
 ## Limiti onesti
+- **Le foto:** la regola "solo la tazza, mai persone" la ricorda l'app, non la può controllare. Chi vede una foto può farne uno screenshot. Posizione e dati nascosti nel file vengono tolti prima dell'invio.
+- Una foto nascosta dall'admin resta sul telefono di chi l'aveva già aperta, finché non chiude l'app o svuota i dati.
+- L'immagine del Bwrapped da condividere non è cifrata: contiene i tuoi numeri e il nome del tuo poop bro.
 - **Il codice invito è la chiave di casa.** Chi lo ha entra e legge. Non metterlo in posti pubblici. Il capo può chiudere il gruppo.
 - Il segreto ha circa 40 bit. Chi ha il gid e un account, o una copia del database, può provare i segreti sul proprio computer: stima di circa un anno con una scheda grafica potente, molto meno con tante. Va bene per degli amici, non per segreti di stato.
 - Una password debole si può tentare allo stesso modo da chi ha il database: usatene una lunga.
@@ -43,7 +49,7 @@ L'app inoltre ricontrolla tutto ciò che arriva: tipi, limiti, foto solo JPEG, i
 - Scritture a raffica: senza server non si possono fermare. Chi si crea un account può consumare la quota gratuita del giorno; non legge niente e non costa soldi, ma l'app si ferma fino al giorno dopo.
 - Un membro può gonfiare i **propri** numeri.
 - Password dimenticata = account perso: nessuno può recuperarla.
-- "Elimina account" toglie profilo, log e contatori. Restano le reazioni lasciate ai log di altri e l'identificativo casuale nell'elenco esclusi.
+- "Elimina account" toglie profilo, racconti, foto e contatori. Restano voti e reazioni lasciati ai racconti di altri e l'identificativo casuale nell'elenco esclusi.
 
 ## Chiave web di Firebase
 Non è un segreto: dice solo quale progetto usare. Si potrebbe limitare al dominio del sito, ma la documentazione di Firebase non garantisce che Auth e Firestore continuino a funzionare così dentro l'app Android, e non è stato provato. Per questo **non** è nella guida.

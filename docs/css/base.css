@@ -40,5 +40,5 @@ dialog.sheet[open]{animation:up .25s cubic-bezier(.2,.8,.2,1)} dialog.sheet::bac
 .sheet-body{padding:8px 20px calc(24px + var(--safe-b));display:flex;flex-direction:column;gap:18px}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .toasts{position:fixed;inset:auto 16px calc(20px + var(--safe-b));display:flex;justify-content:center;pointer-events:none;border:0;padding:0;margin:0;background:none;width:auto;overflow:visible}
-.toast{pointer-events:auto;background:#1e1b2e;color:#fff;border-radius:14px;padding:4px 8px 4px 16px;min-height:48px;display:flex;align-items:center;gap:8px;font-weight:500;font-size:14px;max-width:440px;animation:up .2s ease-out;box-shadow:0 0 0 1px rgb(255 255 255/.14)} .toast button{min-height:40px;padding:0 10px;font-weight:600;color:#c5b2f8}
+.toast{pointer-events:auto;background:#1e1b2e;color:#fff;border-radius:14px;padding:4px 8px 4px 16px;min-height:48px;display:flex;align-items:center;gap:8px;font-weight:500;font-size:14px;max-width:440px;animation:up .2s ease-out;box-shadow:0 0 0 1px rgb(255 255 255/.14)} .toast button{flex:none;white-space:nowrap;min-height:44px;padding:0 10px;font-weight:600;color:#c5b2f8}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

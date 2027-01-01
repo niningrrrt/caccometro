@@ -2,6 +2,10 @@
 <link rel="stylesheet" href="css/base.css"><body><main class="page"><h1 id="esito">In corso…</h1><ul id="lista"></ul></main>
 <script type="module">
 import * as S from './js/stats.js';
+import * as So from './js/social.js';
+import * as L4 from './js/logic.js';
+import * as B4 from './js/bwrapped-dati.js';
+import { bwCard, bwYears } from './js/bwrapped.js';
 let ok = 0, ko = 0; const lista = document.getElementById('lista');
 const eq = (nome, avuto, atteso) => { const a = JSON.stringify(avuto), b = JSON.stringify(atteso), good = a === b; good ? ok++ : ko++; const li = document.createElement('li'); li.textContent = (good ? 'ok  ' : 'FALLITO  ') + nome + (good ? '' : `: avuto ${a}, atteso ${b}`); if (!good) li.style.color = 'var(--danger)'; lista.append(li); };
 const D = (y, m, d, h = 12) => new Date(y, m - 1, d, h), iso = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -62,6 +66,35 @@ eq('dati vuoti', [V.total, V.avgPerDay, V.avgSecs, V.avgRating, V.bestDay, S.str
 eq('classifica senza membri', S.ranking({}, 'anno', NOW), []);
 eq('sempre senza dati: un mese a zero', S.series({}, 'z', 'sempre', 0, NOW).map(x => x.count), [0]);
 eq('sempre: mesi dal primo giorno', S.series(Y, 'b', 'sempre', 0, D(2027, 2, 3)).map(x => x.count), [6, 0, 0]);
-// Distintivi
+// --- 4.0: cursori, tag, voti
+eq('consistenza: parole e scala di Bristol cambiano insieme', [0, 1, 12, 13, 30, 31, 45, 46, 60, 61, 78, 79, 92, 93, 100].map(c => L4.bristol(c)), [0, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
+eq('parole ai confini', [So.powerWord(0), So.powerWord(100), So.consWord(1), So.consWord(100)], ['Non detto', 'Apocalisse', 'Acqua', 'Marmo']);
+eq('tag ripuliti', [L4.cleanTag('  #Post   Kebab '), L4.cleanTag('@@'), L4.cleanTag('x'.repeat(40)).length], ['post kebab', '', 24]);
+eq('contenuto cifrato ostile', L4.openMore('{"power":999,"cons":"x","tags":["a","a",7,"<b>"],"pals":["__proto__","u1"]}'), { power: 100, cons: 0, tags: ['a', '<b>'], pals: ['u1'] });
+eq('contenuto rovinato', L4.openMore('{{'), { power: 0, cons: 0, tags: [], pals: [] });
+const P = (id, uid, at, x = {}) => L4.normLog(id, { uid, at: +at, p: +at + 1000, ...x }), W = D(2027, 1, 7);
+eq('voti ostili scartati', P('p0', 'a', W, { votes: { a: 10, b: 11, c: 7, d: '9', e: 2.5 } }).votes, { c: 7 });
+const posts = [P('p1', 'a', D(2027, 1, 5), { votes: { b: 9, c: 9, d: 9 }, power: 90 }), P('p2', 'b', D(2027, 1, 6), { votes: { a: 10 } }), P('p3', 'c', D(2027, 1, 6), { votes: { a: 10, b: 10, d: 10 }, photo: true, check: 2 }), P('p4', 'b', D(2027, 1, 3, 23), { votes: { a: 5 } }), P('p5', 'd', D(2027, 1, 4, 0))];
+eq('merda della settimana: un 10 solo non batte tre 9, le false sono fuori', So.weekBest(posts, 0, W).id, 'p1');
+eq('merda della settimana scorsa: domenica sera conta li\'', So.weekBest(posts, -1, W).id, 'p4');
+eq('senza voti nessuna vincitrice', So.weekBest([posts[4]], 0, W), null);
+eq('chi verifica: admin, o capo se manca o se la foto e\' sua', [['c', ''], ['c', 'b'], ['b', 'b'], ['d', 'b'], ['a', '']].map(([who, admin]) => L4.canCheck({ owner: 'c', admin }, who, { uid: 'a', photo: true })).concat(L4.canCheck({ owner: 'c', admin: 'a' }, 'c', { uid: 'a', photo: true })), [true, false, true, false, false, true]);
+// Novita'
+const stN = { uid: 'a', gid: 'G', posts };
+eq('novita\': solo cio\' che e\' successo dopo', So.notices(stN, { t: +D(2027, 1, 5), mine: {} }).filter(x => x.fresh).map(x => x.post.id + x.kind), ['p2post', 'p3post', 'p1vote']);
+eq('novita\': voti gia\' visti', So.notices(stN, { t: +D(2027, 1, 9), mine: { p1: '3|0' } }).filter(x => x.fresh).length, 0);
+// Bwrapped
+eq('esce a mezzanotte italiana', [new Date(B4.releaseAt(2027)).toISOString(), B4.lastReleased(new Date('2027-12-31T22:59:59Z')), B4.lastReleased(new Date('2027-12-31T23:00:00Z'))], ['2027-12-31T23:00:00.000Z', 2026, 2027]);
+const stB = { uid: 'a', gid: 'G', years: { ...doc('a', 2027, { '0105': 2, '0106': 1, '0107': 1, '0301': 1 }, { hours: { 8: 4, 23: 1 } }), ...doc('b', 2027, { '0601': 8 }, { hours: { 8: 7, 9: 1 } }) }, members: { a: { uid: 'a', name: 'Ugo' }, b: { uid: 'b', name: 'Ada' }, c: { uid: 'c', name: 'Zoe' } }, group: { name: 'G' } };
+const bp = [P('q1', 'a', D(2027, 1, 5), { power: 90, tags: ['x', 'y'], pals: ['b'], votes: { b: 8 } }), P('q2', 'b', D(2027, 6, 1), { pals: ['a', 'c'], tags: ['x'], votes: { a: 9, c: 9 } }), P('q3', 'a', D(2027, 1, 6), { power: 100, photo: true, check: 2 }), P('q4', 'a', D(2026, 12, 31), { power: 99 })], BW = B4.bwrapped(stB, 2027, bp, D(2028, 1, 1));
+eq('bwrapped: totale, giorni, serie, posto', [BW.my.total, BW.my.days, BW.my.streak, BW.rank, BW.topMonth, BW.topHour], [5, 4, 3, 2, 0, 8]);
+eq('bwrapped: potenti senza false ne\' altri anni', BW.strong.map(p => p.id), ['q1']);
+eq('bwrapped: poop bro contato da entrambi i lati', BW.bros, [{ uid: 'b', n: 2 }]);
+eq('bwrapped: merda dell\'anno e piu\' varia', [BW.crown.id, BW.tagged.id], ['q2', 'q1']);
+eq('bwrapped: un mese in corso va fino a oggi', B4.bwrapped(stB, 2027, [], D(2027, 3, 1)).my.span, 56);
+eq('bwrapped senza dati: nessun errore', (b => [b.my.total, b.rank, b.topMonth, b.strong.length, b.crown, b.awards.length])(B4.bwrapped({ ...stB, years: {} }, 2027, [], D(2028, 1, 1))), [0, 0, -1, 0, null, 0]);
+const at = s => new Date(s);
+eq('scheda in home: dicembre attesa, a mezzanotte esce, a febbraio sparisce', [D(2027, 11, 30), D(2027, 12, 20), at('2027-12-31T23:00:00Z'), D(2028, 1, 15), D(2028, 2, 1)].map(n => bwCard.kind(stB, n, 'firebase')?.[0] ?? null), [null, 'wait', new Date('2027-12-31T23:00:00Z').getMonth() === 0 ? 'out' : null, 'out', null]);
+eq('anni nel foglio Gruppo', [bwYears(stB, false, D(2027, 6, 1)), bwYears(stB, true, D(2027, 6, 1)), bwYears(stB, false, D(2029, 6, 1))], [[], [2027], [2027]]);
 document.getElementById('esito').textContent = document.title = `${ok} ok / ${ko} falliti`;
 </script></body></html>

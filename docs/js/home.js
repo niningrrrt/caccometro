@@ -1,7 +1,8 @@
 // La pagina: contatore, indicatori, classifica.
-import { h, icon, poop, avatar, toast, vibrate, confirmSheet, fmtTime } from './ui.js';
+import { h, icon, poop, avatar, toast, vibrate, fmtTime } from './ui.js';
 import { countFor, ranking, streak, bestStreak, dayCount, series, range, dayDiff, firstDay } from './stats.js';
-import { openGroup } from './gruppo.js';
+import { openPost, askDelete } from './post.js';
+import { bwCard } from './bwrapped.js';
 
 const GAP = 20000, NS = 'http://www.w3.org/2000/svg', calm = matchMedia('(prefers-reduced-motion: reduce)');
 const svg = (t, a, ...k) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) if (v != null) e.setAttribute(x, v); e.append(...k.flat(4)); return e; };
@@ -24,16 +25,16 @@ function diff(years, uid, periodo, now) {
 const delta = (n, than, even) => h('p.delta', { class: n > 0 ? 'up' : n < 0 ? 'down' : '' }, n ? h('b', null, `${n > 0 ? '▲' : '▼'} ${Math.abs(n)} `) : even, n ? than : '');
 
 export function mount(root, { store }) {
-  let st, lastAt = 0, shown = null, group = null;
+  let st, lastAt = 0, shown = null;
   const part = (el, sig, make) => { if (el._s === sig) return; el._s = sig; el.replaceChildren(...[make()].flat(3).filter(Boolean)); };
   const hello = h('h1'), date = h('p'), gname = h('span');
   const n = h('span.hero-n.num', { 'aria-live': 'polite' }), run = h('p.streak'), last = h('.last');
   const add = h('button.add', { 'aria-label': 'Aggiungi una', onclick: tap }, poop(66), h('b', null, '+1'));
-  const month = h('section.card.stat'), serie = h('section.card.stat'), week = h('section.card'), year = h('section.card'), reg = h('section.card'), list = h('ol.rank');
+  const bw = h('.bw-slot'), month = h('section.card.stat'), serie = h('section.card.stat'), week = h('section.card'), year = h('section.card'), reg = h('section.card'), list = h('ol.rank');
   const pick = h('select.pick', { 'aria-label': 'Periodo della classifica', onchange: () => { memo.rank = pick.value; draw(); } }, ['settimana', 'mese', 'anno'].map(p => h('option', { value: p }, cap(p))));
   pick.value = memo.rank;
   const page = h('.page.dash', null,
-    h('header.top', null, h('.grow', null, hello, date), h('button.group-btn', { onclick: () => { group = openGroup(store, () => st); } }, icon('users', 20), 'Gruppo')),
+    h('header.top', null, h('.grow', null, hello, date)), bw,
     h('.col', null, h('section.hero', null, h('div', null, h('h2', null, 'Oggi'), n, run), add, last), h('.two', null, month, serie), week),
     h('.col', null, h('section.card', null, h('.head', null, h('div', null, h('h2', null, 'Classifica'), gname), pick), list), year, reg));
   gname.className = 'small muted'; root.append(page);
@@ -45,7 +46,7 @@ export function mount(root, { store }) {
     if (!calm.matches) { const r = h('span.ring'); add.append(r); r.animate([{ transform: 'scale(1)', opacity: .9 }, { transform: 'scale(1.45)', opacity: 0 }], { duration: 550, easing: 'ease-out' }).finished.finally(() => r.remove()); }
     try {
       const id = await store.addLog({ at: now, type: 0, rating: 0, comment: '', place: '', secs: 0 });
-      toast('Aggiunta', { ms: 6000, action: 'Annulla', onAction: () => remove(id) });
+      openPost(store, st, { id, uid: st.uid, at: now, type: 0, comment: '', power: 0, cons: 0, tags: [], pals: [], photo: false, p: 0 }, { isNew: true, onUndo: () => remove(id) });
     } catch (e) { lastAt = before; toast(e.message || 'Non riesco a registrare, riprova'); }
   }
   async function remove(id) { try { await store.deleteLog(id); lastAt = 0; toast('Tolta', { ms: 2000 }); } catch (e) { toast(e.message || 'Non riesco a toglierla'); } }
@@ -89,7 +90,7 @@ export function mount(root, { store }) {
     const len = Math.max(6, Math.min(12, -old + 1 - end)), s = streak(years, me, now), months = Array.from({ length: len }, (_, i) => new Date(now.getFullYear(), now.getMonth() - len + 1 - end + i, 1)), perMonth = u => months.map(m => countFor(years, u, 'mese', m));
     part(run, String(s), () => s ? [icon('flame', 18), s === 1 ? '1 giorno di fila' : `${s} giorni di fila`] : 'Nessuna serie');
     const l = st.logs.find(x => x.uid === me), isToday = l && new Date(l.at).toDateString() === today;
-    part(last, l ? l.id + l.at + today : '-', () => l ? [h('span', null, `Ultima: ${isToday ? 'oggi' : new Date(l.at).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}, ${fmtTime(l.at)}`), h('button', { onclick: async () => { if (await confirmSheet('Togliere l’ultima?', 'Sparisce dal tuo conteggio.', 'Togli')) remove(l.id); } }, 'Togli')] : h('span', null, 'Premi il pulsante quando hai fatto.'));
+    part(last, l ? l.id + l.at + l.p + today : '-', () => l ? [h('span', null, `Ultima: ${isToday ? 'oggi' : new Date(l.at).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}, ${fmtTime(l.at)}`), h('span.last-do', null, h('button', { onclick: () => { const x = st.logs.find(y => y.id === l.id); if (x) openPost(store, st, x); } }, l.p ? 'Modifica' : 'Racconta'), h('button', { onclick: async () => { const x = st.logs.find(y => y.id === l.id); if (x && await askDelete(store, x)) lastAt = 0; } }, 'Togli'))] : h('span', null, 'Premi il pulsante quando hai fatto.'));
     const weeks = u => Array.from({ length: 8 }, (_, i) => countFor(years, u, 'settimana', day(now, (i - 7 - wEnd) * 7)));
     part(month, mineY, () => [h('h2', null, 'Questo mese'), h('.stat-row', null, h('span.num', null, c('mese')), spark(perMonth(me).slice(-6), 'var(--violet)')), delta(diff(years, me, 'mese', now), 'sul mese scorso', 'Pari col mese scorso')]);
     part(serie, mineY, () => { const t = firstDay(years, me), d = t ? dayDiff(t, now) + 1 : 1; return [h('h2', null, 'Media al giorno'), h('.stat-row', null, h('span.num', null, (c('sempre') / d).toLocaleString('it-IT', { maximumFractionDigits: 1 })), spark(weeks(me), 'var(--coral)')), h('p.delta', null, `Serie record: ${bestStreak(years, me)}`)]; });
@@ -109,7 +110,7 @@ export function mount(root, { store }) {
       const pct = span ? Math.round(ok / span * 100) : 0;
       return [h('h2', null, 'Regolarità'), h('.gauge', null, gauge(pct), h('p.num', null, span ? pct + '%' : '–'), h('p', null, !span ? 'Ancora nessun dato' : pct >= 85 ? 'Orologio svizzero' : pct >= 60 ? 'Regolare' : pct >= 35 ? 'Altalenante' : 'Imprevedibile', h('span.small.muted', { style: { display: 'block' } }, span === 1 ? 'Conta i giorni con almeno una' : `${ok} giorni su ${span} con almeno una`)))];
     });
-    if (group?.open) group.draw();
+    part(bw, bwCard.sig(st, now, store.mode), () => bwCard(store, () => st, now));
   }
   return { update(s) { st = s; draw(); }, destroy() { page.remove(); } };
 }

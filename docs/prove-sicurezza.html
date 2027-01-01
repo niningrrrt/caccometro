@@ -13,8 +13,8 @@
 <p id="esito" role="status">In corso…</p>
 <ol id="lista"></ol>
 <script type="module">
-import { ABC, ROUNDS, randomCode, toB64, toB64url, fromB64, mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, vault } from './js/crypto.js';
-import { cleanCode, newCode, nameKey, normLog, normMember, normYear, okId } from './js/logic.js';
+import { ABC, ROUNDS, randomCode, toB64, toB64url, fromB64, mailFor, passwordKeys, groupKeys, sealText, openText, sealPhoto, openPhoto, sealShot, openShot, vault } from './js/crypto.js';
+import { cleanCode, newCode, nameKey, normLog, normMember, normYear, okId, packMore, openMore, cleanShot } from './js/logic.js';
 let good = 0, bad = 0;
 const ok = (c, name) => { c ? good++ : bad++; const li = document.createElement('li'); li.textContent = (c ? 'ok: ' : 'FALLITO: ') + name; if (!c) li.className = 'no'; document.getElementById('lista').append(li); };
 const rejects = async p => { try { await p; return false; } catch { return true; } }, throws = f => { try { f(); return false; } catch { return true; } };
@@ -59,6 +59,15 @@ try {
   ok(await openPhoto(again.key, f, ['membro.photo', gid, 'u']) === jpg && f.length < jpg.length + 60, 'foto identica dopo il giro completo, senza pesare di più');
   const big = new Uint8Array(44980); big.set([255, 216, 255]); ok((await sealPhoto(key, 'data:image/jpeg;base64,' + toB64(big), ['f'])).length <= 60100, 'la foto più grande sta nei limiti delle regole');
   ok(await rejects(sealPhoto(key, 'data:image/svg+xml;base64,PHN2Zz4=', ['f'])) && await rejects(sealPhoto(key, 'data:image/jpeg;base64,PHN2Zz4=', ['f'])), 'finte foto rifiutate');
+
+  // Post: foto grandi, tag e cursori
+  const { shrink } = await import('./js/foto.js'), c4 = document.createElement('canvas'); c4.width = 3000; c4.height = 4000; const x4 = c4.getContext('2d'); for (let i = 0; i < 9000; i++) { x4.fillStyle = `hsl(${i * 47 % 360} 80% ${20 + i % 60}%)`; x4.fillRect(i * 937 % 3000, i * 613 % 4000, 90, 90); }
+  const small = await shrink(await new Promise(r => c4.toBlob(r, 'image/jpeg', .95))), wf = ['log.foto', gid, 'log1', 'uid1'], sf = await sealShot(key, small, wf);
+  ok(small.length <= 108000 && cleanShot(small) === small, `foto da 12 megapixel piena di dettagli ridotta a ${Math.round(small.length * .75 / 1000)} KB`);
+  ok(sf.length <= 200100 && await openShot(again.key, sf, wf) === small, 'foto del post: identica dopo il giro completo, nei limiti delle regole');
+  ok(await openShot(wrong.key, sf, wf) === null && await openShot(again.key, sf, ['log.foto', gid, 'log2', 'uid1']) === null && await openShot(key, 'x', wf) === null, 'foto del post: con altra chiave o spostata su un altro post non si apre');
+  ok(await rejects(shrink(new Blob(['<svg/>'], { type: 'image/png' }))) && throws(() => cleanShot('data:image/png;base64,AA')) && throws(() => cleanShot('data:image/jpeg;base64,' + 'A'.repeat(150000))), 'file che non sono foto, o troppo grandi, rifiutati');
+  const full = packMore({ power: 100, cons: 100, tags: Array.from({ length: 12 }, (_, i) => '€'.repeat(23) + i), pals: Array.from({ length: 30 }, (_, i) => 'U'.repeat(26) + (10 + i)) }); ok((await sealText(key, full, ['log.more', gid, 'l', 'u'])).length <= 2500 && openMore(full).tags.length === 8 && openMore(full).pals.length === 20, 'tag e amici al massimo stanno nei limiti delle regole');
 
   // Password
   const mail = await mailFor(nameKey('Nicolò R')), t2 = performance.now(), a = await passwordKeys(mail, 'password-di-prova'), ms2 = Math.round(performance.now() - t2), b = await passwordKeys(mail, 'password-di-prova'), z = await passwordKeys(mail, 'password-di-prove'), y = await passwordKeys(await mailFor('altro'), 'password-di-prova');
